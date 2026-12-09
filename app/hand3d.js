@@ -20,7 +20,7 @@ export function createHand(canvas){
     return {b,rz,rest,len};
   }
   for(let i=0;i<2;i++){ const root=new THREE.Group(); root.visible=false; scene.add(root); hands.push({root,rig:null,ready:false}); }
-  hands.forEach(h=>{ new GLTFLoader().load('./models/hand.glb',gg=>{ const m=gg.scene; m.traverse(o=>{ if(o.isMesh){o.frustumCulled=false; (Array.isArray(o.material)?o.material:[o.material]).forEach(mm=>mm.side=THREE.DoubleSide);} }); h.root.add(m); h.rig=rig(m); h.ready=true; ready=true; }); });
+  hands.forEach(h=>{ new GLTFLoader().load('./models/hand.glb',gg=>{ const m=gg.scene; m.traverse(o=>{ if(o.isMesh){o.frustumCulled=false; (Array.isArray(o.material)?o.material:[o.material]).forEach(mm=>mm.side=THREE.DoubleSide);} }); h.root.add(m); { const arm=new THREE.Mesh(new THREE.CylinderGeometry(0.036,0.05,0.9,14,1,true),new THREE.MeshStandardMaterial({color:0xa5775f,roughness:.8,side:THREE.DoubleSide})); arm.position.set(0,-0.43,-0.01); h.root.add(arm); } h.rig=rig(m); h.ready=true; ready=true; }); });
   const ang=(x,y)=>Math.atan2(-x,y);
   const Rz=new THREE.Quaternion(), Rx=new THREE.Quaternion(), ax=new THREE.Vector3(1,0,0), az=new THREE.Vector3(0,0,1);
   function pose(h,P){

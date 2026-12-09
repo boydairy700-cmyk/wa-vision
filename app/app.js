@@ -10,7 +10,7 @@ const hand3=createHand(handCv);
 const gameRoot=document.createElement('div'); gameRoot.id='game'; document.body.appendChild(gameRoot);
 let gameOn=false;
 const game=createGame(gameRoot,()=>{gameOn=false;wins.style.display='';dock.style.display='';hud.style.display='';showHome(true);});
-function openGame(){ gameOn=true; wins.style.display='none'; dock.style.display='none'; hud.style.display='none'; showHome(false); game.start(); }
+function openGame(){ updateView(); { const eu=new THREE.Euler().setFromQuaternion(qView,'YXZ'); qEnvG.setFromAxisAngle(YAX,-eu.y); } gpos.set(0,0,0); gameOn=true; wins.style.display='none'; dock.style.display='none'; hud.style.display='none'; showHome(false); game.start(); }
 const ENV_ORDER=['camera','clouds','room3d','space'];
 
 // ---------- camera ----------
@@ -103,7 +103,7 @@ function renderEnv(t){
   if(!moved && t-lastRenderT<90)return;
   lastRenderT=t; lastRenderQ.copy(qView);
   e.update(t/1000);
-  threeCam.quaternion.copy(qEnv).multiply(qView);
+  threeCam.quaternion.copy(qEnv).multiply(qView); threeCam.position.copy(pos);
   renderer.render(e.scene,threeCam);
 }
 
@@ -243,7 +243,7 @@ function assign(dets,now){
 const winOf=el=>{const w=el&&el.closest?el.closest('.win'):null;return w?W.find(x=>x.el===w):null;};
 // generous hit test: exact element first, then a ring of samples around the pointer
 function probe(pt){
-  const offs=[[0,0],[16,0],[-16,0],[0,16],[0,-16],[28,0],[-28,0],[0,28],[0,-28],[20,20],[-20,20],[20,-20],[-20,-20]];
+  const offs=[[0,0],[20,0],[-20,0],[0,20],[0,-20],[36,0],[-36,0],[0,36],[0,-36],[26,26],[-26,26],[26,-26],[-26,-26],[48,0],[-48,0],[0,48],[0,-48]];
   let first=document.elementFromPoint(pt[0],pt[1]);
   const tap0=first&&first.closest?first.closest('[data-tap]'):null; if(tap0)return {el:first,tap:tap0};
   for(let k=1;k<offs.length;k++){const e=document.elementFromPoint(pt[0]+offs[k][0],pt[1]+offs[k][1]);const t=e&&e.closest?e.closest('[data-tap]'):null;if(t)return {el:e,tap:t};}
@@ -268,15 +268,48 @@ function feed(dets,now){ // new tracking data: update targets and pinch state ma
     s.seen=now; s.size=d.size; s.fist=d.fist; s.tip=d.tip; s.thumb=d.thumb; s.lmT=d.p;
     if(!s.pinch){
       s.tgt=d.tip; if(d.ratio>0.75||!s.preTip)s.preTip=d.tip;
-      s.pc = d.ratio<0.45 ? s.pc+1 : 0;
+      s.pc = d.ratio<0.6 ? s.pc+(d.ratio<0.42?2:1) : 0;
       if(s.pc>=2){ s.pinch=true; s.rc=0; s.anchor=s.preTip||d.tip; s.base0=d.base; s.pt=s.anchor.slice(); s.tgt=s.anchor.slice(); s.started=true; }
     } else {
       s.tgt=[s.anchor[0]+(d.base[0]-s.base0[0]), s.anchor[1]+(d.base[1]-s.base0[1])];
-      s.rc = d.ratio>0.72 ? s.rc+1 : 0;
+      s.rc = d.ratio>0.88 ? s.rc+1 : 0;
       if(s.rc>=2){ s.pinch=false; s.pc=0; s.released=true; }
     }
   }
 }
+
+// ---------- walking (hands only): hover a pad button ----------
+const pos=new THREE.Vector3(0,0,0), gpos=new THREE.Vector3(0,0,0), qEnvG=new THREE.Quaternion(); let lastMv=0;
+const LIM={room3d:[1.8,1.0,1.8],space:[6,4,6],clouds:[3,3,3],camera:[0,0,0]};
+function doMove(m,now){
+  const dt=Math.min(0.05,(now-(lastMv||now))/1000); lastMv=now; const sp=1.4*dt;
+  const e=new THREE.Euler().setFromQuaternion(qView,'YXZ'); const yaw=e.y; const fx=-Math.sin(yaw), fz=-Math.cos(yaw);
+  const p=gameOn?gpos:pos;
+  if(m==='f'){p.x+=fx*sp;p.z+=fz*sp;} else if(m==='b'){p.x-=fx*sp;p.z-=fz*sp;}
+  else if(m==='l'){p.x+=fz*sp;p.z-=fx*sp;} else if(m==='r'){p.x-=fz*sp;p.z+=fx*sp;}
+  else if(m==='u')p.y+=sp; else if(m==='d')p.y-=sp;
+  const L=gameOn?[4,1.2,2.5]:(LIM[envName]||[2,2,2]); p.x=clamp(p.x,-L[0],L[0]); p.y=clamp(p.y,-L[1],L[1]); p.z=clamp(p.z,-L[2],L[2]);
+  if(gameOn){p.y=Math.max(p.y,-1.0);}
+}
+const mvPad=document.createElement('div'); mvPad.id='mvpad';
+mvPad.innerHTML=[['u','▲','علو'],['f','⬆','أمام'],['d','▼','نزول'],['l','⬅','يسار'],['b','⬇','خلف'],['r','➡','يمين']].map(b=>`<i data-tap data-mv="${b[0]}"><b>${b[1]}</b><small>${b[2]}</small></i>`).join('');
+document.body.appendChild(mvPad);
+const pose=document.createElement('div'); pose.id='pose'; document.body.appendChild(pose);
+let poseT=0;
+function updatePose(now){
+  if(now-trackT>1000){trackFps=trackN*1000/(now-trackT);trackN=0;trackT=now;}
+  if(now-poseT<250)return; poseT=now;
+  const live=slots.filter(s=>now-s.seen<400);
+  let t;
+  if(!live.length){ t=(now-lastSeenAny>1500)?'🖐 لا أرى يدك: ضعها أمام الكاميرا، بعيدة قليلاً وبإضاءة جيدة':'…'; }
+  else { const s=live[0]; t=s.pinch?'🤏 قرصة':(s.fist?'✊ قبضة':'🖐 يد مفتوحة'); }
+  if(live.length)lastSeenAny=now;
+  pose.textContent=t+'  •  تتبع '+Math.round(trackFps)+' ص/ث';
+  pose.classList.toggle('bad',!live.length);
+  const inWorld=gameOn||envName!=='camera';
+  mvPad.style.display=inWorld?'grid':'none';
+}
+let lastSeenAny=0, trackFps=0, trackN=0, trackT=0;
 function step(now){ // every display frame
   updateView();
   for(const w of W){ if(!w.held&&w.dir){ project(w.dir,w.pv); w.vis=w.pv.vis; if(w.pv.vis){w.x=w.pv.x;w.y=w.pv.y;} } }
@@ -325,6 +358,15 @@ function step(now){ // every display frame
       }
     }
     if(s.released){ s.released=false; endSlot(s); }
+    { // hover: dwell-click and walking pad
+      const he=hovEl[s.i]; const mv=he&&he.dataset&&he.dataset.mv;
+      if(mv&&!s.pinch){ doMove(mv,now); }
+      else if(he&&!s.pinch&&!mv&&!he.dataset.nodwell){
+        if(s.dEl!==he){ s.dEl=he; s.dT=now; }
+        const pr=Math.min(1,(now-s.dT)/900); s.ring.style.setProperty('--p',(pr*360).toFixed(0)+'deg'); s.ring.classList.toggle('dw',pr>0.05);
+        if(pr>=1&&now>(s.dCool||0)){ s.dCool=now+900; s.dT=now+900; try{he.click();}catch(e){} }
+      } else { s.dEl=null; s.ring.classList.remove('dw'); }
+    }
     if(s.pinch&&s.draw){ const dr=s.draw,r=dr.getBoundingClientRect(),k=r.width/dr.width; dr.__pt((s.pt[0]-r.left)/k,(s.pt[1]-r.top)/k,false); }
     if(s.pinch&&s.web){ const g=s.web; if(!g.moved&&dist([g.x0,g.y0],s.pt)>22)g.moved=true;
       if(g.moved){ const r=g.iframe.getBoundingClientRect(),k=r.width/g.iframe.offsetWidth||1; const dy=(g.ly-s.pt[1])/k; g.ly=s.pt[1];
@@ -375,7 +417,7 @@ function startWorker(){
       const m=e.data;
       if(m.type==='ready'){ready=true;res();}
       else if(m.type==='error'){ if(!ready)rej(new Error(m.msg)); else console.log(m.msg); }
-      else if(m.type==='res'){ lastMs=m.ms; fresh=m; busy=false; frames++; pump(); }
+      else if(m.type==='res'){ lastMs=m.ms; fresh=m; trackN++;  busy=false; frames++; pump(); }
     };
     worker.postMessage({type:'init',base:location.origin,hands:1});
   });
@@ -403,10 +445,10 @@ async function init(){
 function loop(t){
   requestAnimationFrame(loop);
   if(fresh){ const m=fresh; fresh=null; feed(m.hands.map(analyse),t); }
-  step(t);
+  step(t); updatePose(t);
   if(gameOn){ let inp=slots.map(s=>({pt:s.pt,pinch:s.pinch,vis:s.vis}));
     if(/fakethrow/.test(location.hash)){ window.__t0=window.__t0||t; const e=t-window.__t0; if(e>800&&e<1100){const k=(e-800)/300; inp[0]={pt:[400,295-170*k],pinch:true,vis:true};} }
-    game.frame(t,inp); }
+    game.frame(t,inp,{q:qEnvG.clone().multiply(qView),p:gpos}); }
   drawHands();
   if(t-fpsT>1000){ hud.textContent=`${frames}fps • ${Math.round(lastMs)}ms`; frames=0; fpsT=t; }
   renderEnv(t);

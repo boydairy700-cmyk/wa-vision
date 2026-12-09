@@ -34,38 +34,41 @@ export function createGame(root, onExit){
   }
   function size(){ const W=innerWidth,H=innerHeight; renderer.setSize(W,H,false); cam.aspect=W/H; cam.updateProjectionMatrix(); }
   size(); addEventListener('resize',size);
-  const ray=new THREE.Raycaster(), v3=new THREE.Vector3();
+  const YA=new THREE.Vector3(0,1,0); const ray=new THREE.Raycaster(), v3=new THREE.Vector3();
   function pick(pt){ // nearest ball to the pointer on screen (with slop)
     let best=null,bd=95;
     for(const b of balls){ if(b.state==='held')continue; v3.copy(b.body.position).project(cam); const sx=(v3.x+1)/2*innerWidth, sy=(1-v3.y)/2*innerHeight; const d=Math.hypot(sx-pt[0],sy-pt[1]); if(d<bd){bd=d;best=b;} }
     return best;
   }
   function target(pt,dist){ ray.setFromCamera({x:pt[0]/innerWidth*2-1,y:-(pt[1]/innerHeight*2-1)},cam); return ray.ray.at(dist,new THREE.Vector3()); }
-  let last=0;
+  let last=0; const camFwd=new THREE.Vector3(0,0,-1); let camYaw=0; const _o=new THREE.Vector3();
   const api={
     root,
     start(){ root.style.display='block'; build(); last=performance.now(); },
     stop(){ root.style.display='none'; clear(); },
-    frame(now,inputs){ // inputs[i]={pt:[x,y],pinch:bool,vis:bool}
+    frame(now,inputs,ci){
+      if(ci){ cam.quaternion.copy(ci.q); cam.position.set(ci.p.x,1.5+ci.p.y,4.2+ci.p.z); cam.updateMatrixWorld(); camFwd.set(0,0,-1).applyQuaternion(cam.quaternion); camYaw=Math.atan2(-camFwd.x,-camFwd.z); } // inputs[i]={pt:[x,y],pinch:bool,vis:bool}
       const dt=Math.min(0.05,(now-last)/1000||0.016); last=now;
       inputs.forEach((inp,i)=>{
         const h=held[i];
         if(inp&&inp.vis&&inp.pinch){
           if(!h){ const b=pick(inp.pt); if(b){ held[i]=b; b.state='held'; b.dist=cam.position.distanceTo(b.body.position); b.hist=[]; b.body.type=CANNON.Body.KINEMATIC; b.body.mass=0; b.body.updateMassProperties(); b.body.velocity.setZero(); } }
-          else { const t=target(inp.pt,h.dist); h.body.position.set(t.x,Math.max(h.r,t.y),Math.min(t.z,3.6)); h.hist.push([now,t.x,t.y,t.z]); while(h.hist.length&&now-h.hist[0][0]>160)h.hist.shift(); }
+          else { const t=target(inp.pt,h.dist); h.body.position.set(t.x,Math.max(h.r,t.y),t.z); h.hist.push([now,t.x,t.y,t.z]); while(h.hist.length&&now-h.hist[0][0]>160)h.hist.shift(); }
         } else if(h){
           const hs=h.hist; let vx=0,vy=0,vz=0; if(hs.length>=2){ const a=hs[0],b=hs[hs.length-1],dtt=Math.max(0.03,(b[0]-a[0])/1000); vx=(b[1]-a[1])/dtt; vy=(b[2]-a[2])/dtt; vz=(b[3]-a[3])/dtt; }
           let sp=Math.hypot(vx,vy,vz); const k=sp>22?22/sp:1; vx*=k;vy*=k;vz*=k; sp=Math.hypot(vx,vy,vz);
           // aim assist: a flick always goes toward the tower
           const fwd=Math.max(7,sp*1.1);
           h.body.type=CANNON.Body.DYNAMIC; h.body.mass=2.5; h.body.updateMassProperties(); h.body.wakeUp();
-          h.body.velocity.set(vx*0.8,Math.max(vy*0.8,1.5),-fwd); h.state='thrown'; h.t=now; held[i]=null; thrown++;
+          h.body.velocity.set(vx*0.8+camFwd.x*fwd,Math.max(vy*0.8,1.5)+camFwd.y*fwd,vz*0.3+camFwd.z*fwd); h.state='thrown'; h.t=now; held[i]=null; thrown++;
         }
       });
+      // idle balls float at arm's reach in front of you and follow you
+      balls.forEach((b,i)=>{ if(b.state==='idle'){ _o.set(-1.0+i*0.5,-0.62+(i%2)*0.07,-1.8).applyAxisAngle(YA,camYaw); b.body.position.set(cam.position.x+_o.x,cam.position.y+_o.y,cam.position.z+_o.z); b.body.velocity.setZero(); b.body.angularVelocity.setZero(); } });
       world.step(1/60,dt,3);
       for(const b of blocks){ b.mesh.position.copy(b.body.position); b.mesh.quaternion.copy(b.body.quaternion); }
       for(const b of balls){ b.mesh.position.copy(b.body.position); b.mesh.quaternion.copy(b.body.quaternion);
-        if(b.state==='thrown'&&now-b.t>3500){ b.body.velocity.setZero(); b.body.angularVelocity.setZero(); b.body.position.copy(b.home); b.state='idle'; } }
+        if(b.state==='thrown'&&now-b.t>3500){ b.body.velocity.setZero(); b.body.angularVelocity.setZero(); b.state='idle'; } }
       let s=0; for(const b of blocks){ const p=b.body.position; if(Math.hypot(p.x-b.x0,p.y-b.y0,p.z-b.z0)>0.6)s++; }
       if(s!==score){ score=s; gs.textContent=s; }
       if(!over&&s>=Math.ceil(total*0.7)){ over=true; gmsg.textContent='🎉 أحسنت! سقط البرج'; }
