@@ -1,6 +1,7 @@
 // Hand-controlled physics play: "tower" (block tower + balls on the ground) and "room" (pen, ball, cubes, mirror)
 import * as THREE from './lib/three.module.min.js';
 import * as CANNON from './lib/cannon-es.js';
+import {GLTFLoader} from './lib/GLTFLoader.js';
 export function createGame(root, onExit){
   const canvas=document.createElement('canvas'); canvas.className='gcv'; root.appendChild(canvas);
   const ui=document.createElement('div'); ui.className='gui'; ui.innerHTML=`<div class="gscore" id="gsc"><b>🧱</b> <span id="gs">0</span>/<span id="gt">0</span></div><div class="gmsg" id="gm"></div><div class="gbtns"><span data-tap id="grs">إعادة</span><span data-tap id="gex">خروج</span></div>`;
@@ -71,8 +72,20 @@ export function createGame(root, onExit){
     mirrorCam.projectionMatrix.makePerspective(lx0*n/dist,lx1*n/dist,ty*n/dist,by*n/dist,n,40); mirrorCam.projectionMatrixInverse.copy(mirrorCam.projectionMatrix).invert();
     mirror.visible=false; renderer.setClearColor(0xdfe9f2,1); renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene,mirrorCam); renderer.setRenderTarget(null); renderer.setClearColor(0,0); mirror.visible=true;
   }
+  // ---------- Kenney CC0 models ----------
+  const GL=new GLTFLoader(), kcache={}; let token=0;
+  function kload(key){ return kcache[key]||(kcache[key]=new Promise(res=>GL.load('./models/k/'+key+'.glb',gg=>res(gg.scene),undefined,()=>res(null)))); }
+  async function kspawn(key,dim,pos,opt){ // opt: {dyn,mass,ry,deco}
+    const my=token; const src=await kload(key); if(!src||my!==token)return null;
+    const m=src.clone(true); const b=new THREE.Box3().setFromObject(m); const sz=b.getSize(new THREE.Vector3()); const s=dim/Math.max(sz.x,sz.y,sz.z); m.scale.multiplyScalar(s);
+    b.setFromObject(m); const c=b.getCenter(new THREE.Vector3()); m.position.sub(c); const grp=new THREE.Group(); grp.add(m); const half=sz.clone().multiplyScalar(s/2);
+    scene.add(grp);
+    if(opt&&opt.dyn){ const body=new CANNON.Body({mass:opt.mass||0.5,shape:new CANNON.Box(new CANNON.Vec3(half.x*0.9,half.y*0.9,half.z*0.9)),material:mat,position:new CANNON.Vec3(pos[0],pos[1]+half.y,pos[2]),linearDamping:.03,angularDamping:.3,allowSleep:true}); if(opt.ry)body.quaternion.setFromEuler(0,opt.ry,0); world.addBody(body);
+      const it={mesh:grp,body,kind:'model',pick:dim*0.5,state:'idle',t:0,hist:[],home:body.position.clone()}; items.push(it); return it; }
+    grp.position.set(pos[0],pos[1]+half.y,pos[2]); if(opt&&opt.ry)grp.rotation.y=opt.ry; extra.push(grp); return grp;
+  }
   // ---------- builders ----------
-  function clear(){ [...blocks,...items].forEach(o=>{scene.remove(o.mesh);world.removeBody(o.body);}); statics.forEach(o=>{scene.remove(o.mesh);if(o.body)world.removeBody(o.body);}); extra.forEach(m=>scene.remove(m)); strokes.forEach(s=>scene.remove(s.line)); if(avatar){scene.remove(avatar.g);avatar=null;} if(mirror){scene.remove(mirror);mirror=null;} blocks=[];items=[];statics=[];extra=[];strokes=[];curStroke=null;held=[null,null]; }
+  function clear(){ token++; [...blocks,...items].forEach(o=>{scene.remove(o.mesh);world.removeBody(o.body);}); statics.forEach(o=>{scene.remove(o.mesh);if(o.body)world.removeBody(o.body);}); extra.forEach(m=>scene.remove(m)); strokes.forEach(s=>scene.remove(s.line)); if(avatar){scene.remove(avatar.g);avatar=null;} if(mirror){scene.remove(mirror);mirror=null;} blocks=[];items=[];statics=[];extra=[];strokes=[];curStroke=null;held=[null,null]; }
   function addBlock(x,y,z,i,sx=.5,sy=.32,sz=.5){
     const mesh=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),new THREE.MeshStandardMaterial({color:cols[i%cols.length],roughness:.45})); scene.add(mesh);
     const body=new CANNON.Body({mass:1,shape:new CANNON.Box(new CANNON.Vec3(sx/2,sy/2,sz/2)),material:mat,position:new CANNON.Vec3(x,y,z),sleepSpeedLimit:0.3,sleepTimeLimit:0.5,allowSleep:true,linearDamping:.05,angularDamping:.05}); body.sleep(); world.addBody(body);
@@ -104,7 +117,13 @@ export function createGame(root, onExit){
       const w3=new THREE.Mesh(new THREE.PlaneGeometry(7,3),new THREE.MeshStandardMaterial({color:wallC})); w3.position.set(3,1.5,1.5); w3.rotation.y=-Math.PI/2; scene.add(w3); extra.push(w3);
       const w4=new THREE.Mesh(new THREE.PlaneGeometry(6,3),new THREE.MeshStandardMaterial({color:wallC})); w4.position.set(0,1.5,4.5); w4.rotation.y=Math.PI; scene.add(w4); extra.push(w4);
       boxStatic(1.0,0.06,0.7,1.1,0.8,0.7,0x7a5230); boxStatic(0.06,0.8,0.06,0.65,0.4,0.4,0x5a3a20); boxStatic(0.06,0.8,0.06,1.55,0.4,0.4,0x5a3a20); boxStatic(0.06,0.8,0.06,0.65,0.4,1.0,0x5a3a20); boxStatic(0.06,0.8,0.06,1.55,0.4,1.0,0x5a3a20);
-      addItem('pen',0.9,0.86,0.7,0xffd24d); addItem('ball',1.25,0.95,0.55,0xff5a5a); addItem('cube',1.2,0.95,0.9,0x4dd2ff); addItem('cube',0.8,0.95,0.95,0x7be07b); addItem('ball',-0.5,0.16,1.0,0xb58bff); addItem('cube',-0.8,0.16,0.7,0xffd24d);
+      addItem('pen',0.9,0.86,0.7,0xffd24d);
+      const D=[['furniture_loungeSofa',1.9,[2.35,0,2.4],{ry:-Math.PI/2}],['furniture_bookcaseClosedWide',1.3,[-2.7,0,1.0],{ry:Math.PI/2}],['furniture_lampRoundFloor',1.6,[2.6,0,0.2],{}],['furniture_pottedPlant',1.1,[-2.6,0,3.6],{}],['furniture_rugRound',2.0,[0,0,1.7],{}],['furniture_cabinetTelevision',1.2,[-2.7,0,2.6],{ry:Math.PI/2}],['furniture_televisionModern',0.9,[-2.7,0.62,2.6],{ry:Math.PI/2}],['furniture_sideTable',0.55,[2.6,0,3.5],{}]];
+      D.forEach(d=>kspawn(d[0],d[1],d[2],d[3]));
+      const on=0.86; // table top height
+      const G=[['furniture_bear',0.28,[0.75,on,0.55]],['furniture_books',0.22,[1.5,on,0.4]],['furniture_laptop',0.3,[1.15,on,0.95]],['furniture_radio',0.22,[1.5,on,0.9]],['food_apple',0.09,[0.85,on,0.9]],['food_banana',0.18,[1.0,on,0.4]],['food_burger',0.12,[1.3,on,0.6]],['food_donut_sprinkles',0.1,[0.7,on,0.75]],['food_cake',0.18,[1.4,on,0.7]],['food_cup',0.1,[0.95,on,0.62]],['food_soda_can',0.12,[1.25,on,0.45]],['food_pizza_box',0.3,[1.1,on+0.1,0.7]],
+        ['food_watermelon',0.25,[-0.4,0,0.9]],['food_pumpkin',0.2,[-0.9,0,1.3]],['furniture_pillow',0.4,[-0.2,0,1.9]],['furniture_cardboardBoxClosed',0.4,[0.5,0,2.0]],['food_orange',0.08,[-0.6,0,0.6]],['food_pear',0.1,[-1.0,0,0.5]],['food_strawberry',0.07,[0.3,0,1.2]],['food_croissant',0.14,[-0.3,0,1.3]],['food_mug',0.1,[0.1,0,0.9]],['food_bottle_ketchup',0.2,[-1.2,0,1.1]],['food_lemon',0.08,[0.0,0,2.3]],['food_tomato',0.08,[-0.7,0,2.2]]];
+      G.forEach((o,i)=>kspawn(o[0],o[1],o[2],{dyn:true,mass:o[1]*3,ry:i}));
       buildMirror(); buildAvatar();
     }
   }

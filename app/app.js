@@ -268,7 +268,7 @@ function feed(dets,now){ // new tracking data: update targets and pinch state ma
   for(const s of slots){
     const d=s.det;
     if(!d)continue;
-    s.seen=now; s.size=d.size; s.fist=d.fist; s.tip=d.tip; s.thumb=d.thumb; s.lmT=d.p;
+    s.seen=now; s.size=d.size; s.fist=d.fist; s.tip=d.tip; s.thumb=d.thumb; s.lmT=d.p; s.wdT=d.wd; s.hl=d.hl;
     if(!s.pinch){
       s.tgt=d.tip; if(d.ratio>0.75||!s.preTip)s.preTip=d.tip;
       s.pc = d.ratio<0.6 ? s.pc+(d.ratio<0.42?2:1) : 0;
@@ -320,7 +320,7 @@ addEventListener('devicemotion',e=>{
   const g=e.accelerationIncludingGravity; if(!g||g.x==null)return;
   const m=Math.hypot(g.x,g.y,g.z); accLP+=(m-accLP)*0.08; accHP=m-accLP;
   const now=performance.now();
-  if(armed&&prevHP<=2.0&&accHP>2.0&&now-lastStep>340&&now-lastStep<2500+340||(armed&&prevHP<=2.0&&accHP>2.0&&now-lastStep>=340)){ lastStep=now; armed=false; stepQ+=0.55; stepCount++; }
+  if(armed&&prevHP<=2.0&&accHP>2.0&&now-lastStep>340&&now-lastStep<2500+340||(armed&&prevHP<=2.0&&accHP>2.0&&now-lastStep>=340)){ lastStep=now; armed=false; stepQ+=0.2; stepCount++; }
   if(accHP<0.6)armed=true; prevHP=accHP;
 });
 let stepCount=0;
@@ -349,6 +349,7 @@ function step(now){ // every display frame
     if(dd>2){ const a=Math.min(0.8,0.18+dd/140); s.pt[0]+=dx*a; s.pt[1]+=dy*a; }
     s.sizeS+= (s.size-s.sizeS)*0.2;
     if(s.lmT){ if(!s.sm)s.sm=s.lmT.map(q=>q.slice()); else for(let i=0;i<21;i++){s.sm[i][0]+=(s.lmT[i][0]-s.sm[i][0])*0.4;s.sm[i][1]+=(s.lmT[i][1]-s.sm[i][1])*0.4;} }
+    if(s.wdT){ if(!s.smW)s.smW=s.wdT.map(q=>q.slice()); else for(let i=0;i<21;i++){for(let k=0;k<3;k++)s.smW[i][k]+=(s.wdT[i][k]-s.smW[i][k])*0.5;} }
     setVis(s,true);
     s.ring.style.transform=`translate(${s.pt[0]}px,${s.pt[1]}px)`;
     s.ring.classList.toggle('pinch',s.pinch);
@@ -422,12 +423,12 @@ function step(now){ // every display frame
       setEnv(ENV_ORDER[(ENV_ORDER.indexOf(envName)+1)%ENV_ORDER.length]);}}
   else fistEl.style.display='none';
 }
-function analyse(lm){
+function analyse(lm,wd,hl){
   const p=lm.map(mapPt);
   const size=Math.max(dist(p[0],p[9]),20);
   const ratio=dist(p[4],p[8])/size;
   let fist=true; for(const [t,pip] of [[8,6],[12,10],[16,14],[20,18]]){ if(!(dist(p[t],p[0])<dist(p[pip],p[0])*1.05)) fist=false; }
-  return {size,ratio,tip:p[8],thumb:p[4],base:p[5],fist,p};
+  return {size,ratio,tip:p[8],thumb:p[4],base:p[5],fist,p,wd,hl};
 }
 
 // ---------- main ----------
@@ -467,9 +468,9 @@ async function init(){
 }
 function loop(t){
   requestAnimationFrame(loop);
-  if(fresh){ const m=fresh; fresh=null; feed(m.hands.map(analyse),t); }
+  if(fresh){ const m=fresh; fresh=null; feed(m.hands.map((lm,i)=>analyse(lm,m.world&&m.world[i],m.hand&&m.hand[i])),t); }
   step(t); updatePose(t);
-  if(gameOn){ let inp=slots.map(s=>({pt:s.pt,pinch:s.pinch,vis:s.vis}));
+  if(gameOn){ let inp=slots.map(s=>({pt:(s.sm&&s.pinch)?[(s.sm[4][0]+s.sm[8][0])/2,(s.sm[4][1]+s.sm[8][1])/2]:s.pt,pinch:s.pinch,vis:s.vis}));
     if(/fakethrow/.test(location.hash)){ window.__t0=window.__t0||t; const e=t-window.__t0; if(e>800&&e<1100){const k=(e-800)/300; inp[0]={pt:[400,295-170*k],pinch:true,vis:true};} }
     game.frame(t,inp,{q:qEnvG.clone().multiply(qView),p:gpos}); }
   drawHands();
@@ -483,7 +484,7 @@ const CHAINS=[[1,2,3,4],[5,6,7,8],[9,10,11,12],[13,14,15,16],[17,18,19,20]];
 let handWas=false;
 function drawHands(){
   if(envName==='camera'){ if(handWas){hand3.clear();handWas=false;} return; }
-  const list=slots.map(s=>((s.vis||s.fake)&&s.sm)?s.sm:null);
+  const list=slots.map(s=>((s.vis||s.fake)&&s.sm&&s.smW)?{P:s.sm,W:s.smW,label:s.hl||'Right',front:front}:null);
   const any=list.some(Boolean);
   if(!any&&!handWas)return;
   hand3.update(list); handWas=any;
@@ -512,6 +513,11 @@ function closeTut(){ clearInterval(tutTimer); tut.style.display='none'; localSto
 dbtn('dhelp','<b style="font-size:20px">؟</b>',openTut);
 if(!localStorage.getItem('wa_tut')&&!/notut/.test(location.hash))setTimeout(openTut,3200);
 
+if(/realhand/.test(location.hash)){
+  const hi=+(location.hash.match(/realhand=(\d)/)||[0,0])[1];
+  document.body.style.background='url(wh.jpg) center/100% 100% no-repeat';
+  fetch('test_mp.json').then(r=>r.json()).then(d=>{ const k=hi; const W0=innerWidth,H0=innerHeight; slots.forEach((s,i)=>{ if(i>0)return; s.sm=d.lm[k].map(p=>[p[0]*W0,p[1]*H0]); s.smW=d.world[k]; s.hl=d.hand[k]; s.fake=true; s.pt=[0,0]; }); });
+}
 if(/fakehand/.test(location.hash)){
   const pm=(location.hash.match(/pose=(\w+)/)||[0,'open'])[1];
   const mk=(curls,thumb,mir,ang)=>{ // synthetic landmarks: foreshortened fingers

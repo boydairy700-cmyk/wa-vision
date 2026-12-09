@@ -13,7 +13,7 @@ onmessage=async e=>{
       const t0=performance.now(); let r=null;
       try{ r=lm.detectForVideo(m.bmp,m.t); }catch(err){}
       m.bmp.close();
-      postMessage({type:'res',t:m.t,ms:performance.now()-t0,hands:(r&&r.landmarks||[]).map(h=>h.map(p=>[p.x,p.y]))});
+      postMessage({type:'res',t:m.t,ms:performance.now()-t0,hands:(r&&r.landmarks||[]).map(h=>h.map(p=>[p.x,p.y])),world:(r&&r.worldLandmarks||[]).map(h=>h.map(p=>[p.x,p.y,p.z])),hand:(r&&r.handedness||[]).map(h=>h&&h[0]?h[0].categoryName:'')});
     }
   }catch(err){ postMessage({type:'error',msg:String(err&&err.message||err)}); }
 };
