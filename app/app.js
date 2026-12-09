@@ -119,7 +119,7 @@ function mkApp(kind){
   if(kind==='video') inner=`<video loop playsinline src="https://storage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"></video><div class="play" data-tap>▶</div>`;
   if(kind==='draw') inner=`<canvas data-draw width="320" height="330"></canvas><div class="pal">${['#ffffff','#ff5a5a','#ffd24d','#4dd2ff','#6ee27a'].map(c=>`<b data-tap data-c="${c}" style="background:${c}"></b>`).join('')}<u data-tap>مسح</u></div>`;
   if(kind==='clock') inner=`<div class="clk"><div class="big"></div><div class="dt"></div></div>`;
-  d.innerHTML=`<div class="ttl">${APPS[kind].t}</div><div class="content">${inner}</div><div class="below"><span class="xx" data-tap></span><span class="grab"></span><span class="rz"></span></div>`;
+  d.innerHTML=`<div class="ttl">${APPS[kind].t}</div><span class="pill"></span><div class="content"><div class="card">${inner}</div></div><div class="below"><span class="xx" data-tap></span><span class="grab"></span><span class="rz"></span></div>`;
   const w={id:++winId,kind,el:d,x:innerWidth/2,y:innerHeight/2,s:0.5,ts:0.5};
   d.querySelector('.xx').onclick=()=>closeWin(w);
   if(kind==='video'){const v=d.querySelector('video'),p=d.querySelector('.play');p.onclick=()=>{if(v.paused){v.play();p.textContent='⏸';}else{v.pause();p.textContent='▶';}};}
@@ -137,7 +137,7 @@ function openWin(kind){
   const ex=W.find(w=>w.kind===kind); if(ex){front_(ex);showHome(false);return;}
   const w=mkApp(kind), n=W.length;
   w.s=w.ts=clamp(innerHeight*0.72/(BH+40),0.35,1.1);
-  w.x=innerWidth*(0.5+0.18*((n%3)-1)); w.y=innerHeight*0.42;
+  w.x=innerWidth*(0.5+0.27*((n%3)-1)); w.y=innerHeight*0.42;
   W.push(w); wins.appendChild(w.el); front_(w); place(w); showHome(false);
 }
 function closeWin(w){const i=W.indexOf(w);if(i>=0)W.splice(i,1);if(w.timer)clearInterval(w.timer);w.el.remove();}
