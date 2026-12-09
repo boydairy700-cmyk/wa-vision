@@ -2,8 +2,9 @@ import * as THREE from './lib/three.module.min.js';
 import {buildEnvs} from './envs.js';
 
 const $=s=>document.querySelector(s);
-const cam=$('#cam'), envCv=$('#env'), skel=$('#skel'), wins=$('#wins'), dock=$('#dock'), hud=$('#hud'), msg=$('#msg'), fistEl=$('#fist');
+const cam=$('#cam'), envCv=$('#env'), handCv=$('#hand'), wins=$('#wins'), dock=$('#dock'), hud=$('#hud'), msg=$('#msg'), fistEl=$('#fist');
 let front=false, envName='camera';
+const hctx=handCv.getContext('2d');
 const ENV_ORDER=['camera','clouds','room3d','space'];
 
 // ---------- camera ----------
@@ -50,36 +51,53 @@ function resize(){
 }
 addEventListener('resize',resize); resize();
 
-// device orientation -> camera
-const zee=new THREE.Vector3(0,0,1), euler=new THREE.Euler(), q0=new THREE.Quaternion(), q1=new THREE.Quaternion(-Math.sqrt(0.5),0,0,Math.sqrt(0.5));
-const qDev=new THREE.Quaternion(), qYaw=new THREE.Quaternion();
-let haveOri=false, yawOff=0, needRecenter=true, dragYaw=0, dragPitch=0;
+// ---------- device orientation -> world view (shared by 360 worlds and pinned windows) ----------
+const zee=new THREE.Vector3(0,0,1), YAX=new THREE.Vector3(0,1,0), euler=new THREE.Euler(), q0=new THREE.Quaternion(), q1=new THREE.Quaternion(-Math.sqrt(0.5),0,0,Math.sqrt(0.5));
+const qRaw=new THREE.Quaternion(), qDev=new THREE.Quaternion(), qView=new THREE.Quaternion(), qViewInv=new THREE.Quaternion(), qEnv=new THREE.Quaternion(), qFix=new THREE.Quaternion(), qDrag=new THREE.Quaternion();
+let haveOri=false, firstOri=true, dragYaw=0, dragPitch=0, lastRenderQ=new THREE.Quaternion(), lastRenderT=0;
 addEventListener('deviceorientation',e=>{
   if(e.alpha==null)return; haveOri=true;
   const o=(screen.orientation?screen.orientation.angle:(window.orientation||0))*Math.PI/180;
   euler.set(THREE.MathUtils.degToRad(e.beta),THREE.MathUtils.degToRad(e.alpha),-THREE.MathUtils.degToRad(e.gamma),'YXZ');
-  qDev.setFromEuler(euler); qDev.multiply(q1); qDev.multiply(q0.setFromAxisAngle(zee,-o));
-  if(needRecenter){const eu=new THREE.Euler().setFromQuaternion(qDev,'YXZ'); yawOff=-eu.y; needRecenter=false;}
+  qRaw.setFromEuler(euler); qRaw.multiply(q1); qRaw.multiply(q0.setFromAxisAngle(zee,-o));
+  if(firstOri){ qDev.copy(qRaw); const eu=new THREE.Euler().setFromQuaternion(qDev,'YXZ'); qFix.setFromAxisAngle(YAX,-eu.y); firstOri=false; }
+  else qDev.slerp(qRaw,0.55);
 });
-// drag to look (fallback / extra)
+function updateView(){
+  if(haveOri){ qDrag.setFromAxisAngle(YAX,dragYaw); qView.copy(qDrag).multiply(qFix).multiply(qDev); }
+  else qView.setFromEuler(new THREE.Euler(-dragPitch,dragYaw,0,'YXZ'));
+  qViewInv.copy(qView).invert();
+}
+const VFOV=60; let FOCAL=1;
+const _v=new THREE.Vector3();
+function project(dir,out){ _v.copy(dir).applyQuaternion(qViewInv); if(_v.z>-0.08){out.vis=false;return;} out.vis=true; out.x=innerWidth/2+_v.x/(-_v.z)*FOCAL; out.y=innerHeight/2-_v.y/(-_v.z)*FOCAL; }
+function unproject(x,y){ return new THREE.Vector3((x-innerWidth/2)/FOCAL,-(y-innerHeight/2)/FOCAL,-1).normalize().applyQuaternion(qView); }
+function resize2(){ FOCAL=(innerHeight/2)/Math.tan(THREE.MathUtils.degToRad(VFOV/2)); threeCam.fov=VFOV; threeCam.updateProjectionMatrix(); handCv.width=innerWidth; handCv.height=innerHeight; }
+addEventListener('resize',resize2); resize2();
+// drag to look (fallback when no gyro)
 let lookDrag=null;
-addEventListener('pointerdown',e=>{ if(envName!=='camera' && e.target===document.body||e.target===envCv||e.target===wins){lookDrag={x:e.clientX,y:e.clientY};} });
+addEventListener('pointerdown',e=>{ if(!haveOri && (e.target===document.body||e.target===envCv||e.target===wins)){lookDrag={x:e.clientX,y:e.clientY};} });
 addEventListener('pointermove',e=>{ if(!lookDrag)return; dragYaw+=(e.clientX-lookDrag.x)*0.005; dragPitch=THREE.MathUtils.clamp(dragPitch+(e.clientY-lookDrag.y)*0.004,-1.2,1.2); lookDrag={x:e.clientX,y:e.clientY}; });
 addEventListener('pointerup',()=>{lookDrag=null;});
 
+function getEnv(name){ if(!envs[name]&&envs['mk_'+name])envs['mk_'+name](); return envs[name]; }
 function setEnv(name){
-  envName=name; needRecenter=true; dragYaw=0; dragPitch=0;
+  envName=name; updateView();
+  const eu=new THREE.Euler().setFromQuaternion(qView,'YXZ'); qEnv.setFromAxisAngle(YAX,-eu.y); // new world starts in front of you
   const isCam=name==='camera';
   envCv.style.display=isCam?'none':'block'; cam.style.opacity=isCam?'1':'0';
+  hctx.clearRect(0,0,handCv.width,handCv.height);
   document.querySelectorAll('#dock button[data-env]').forEach(b=>b.classList.toggle('on',b.dataset.env===name));
-  hud.dataset.env=name;
+  lastRenderT=0;
 }
 function renderEnv(t){
   if(envName==='camera')return;
-  const e=envs[envName]; if(!e)return; e.update(t/1000);
-  qYaw.setFromAxisAngle(new THREE.Vector3(0,1,0),yawOff+dragYaw);
-  threeCam.quaternion.copy(qYaw).multiply(qDev);
-  if(!haveOri){threeCam.quaternion.setFromEuler(new THREE.Euler(-dragPitch,dragYaw,0,'YXZ'));}
+  const e=getEnv(envName); if(!e)return;
+  const moved=lastRenderQ.angleTo(qView)>0.0008;
+  if(!moved && t-lastRenderT<90)return;
+  lastRenderT=t; lastRenderQ.copy(qView);
+  e.update(t/1000);
+  threeCam.quaternion.copy(qEnv).multiply(qView);
   renderer.render(e.scene,threeCam);
 }
 
@@ -87,7 +105,12 @@ function renderEnv(t){
 let zTop=10, winId=0; const W=[];
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const BW=340,BH=400; // base window size (content) ; total height = BH+40
-function place(w){w.el.style.transform=`translate(${w.x-BW/2}px,${w.y-(BH+40)/2}px) scale(${w.s})`;}
+function place(w){
+  if(w.vis===false){ if(!w.hid){w.el.style.display='none';w.hid=true;} return; }
+  if(w.hid){w.el.style.display='';w.hid=false;}
+  const t=`translate(${(w.x-BW/2).toFixed(1)}px,${(w.y-(BH+40)/2).toFixed(1)}px) scale(${w.s.toFixed(3)})`;
+  if(t!==w.lt){w.el.style.transform=t;w.lt=t;}
+}
 const svg=(p,sz=30)=>`<svg viewBox="0 0 24 24" width="${sz}" height="${sz}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
 const IC={
  ybrand:'<svg viewBox="0 0 24 24" width="30" height="30" fill="#fff"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg>',
@@ -147,7 +170,7 @@ function openWin(kind){
   const w=mkApp(kind), n=W.length;
   w.s=w.ts=clamp(innerHeight*0.72/(BH+40),0.35,1.1);
   w.x=innerWidth*(0.5+0.27*((n%3)-1)); w.y=innerHeight*0.42;
-  W.push(w); wins.appendChild(w.el); front_(w); place(w); showHome(false);
+  updateView(); w.dir=unproject(w.x,w.y); w.pv={}; W.push(w); wins.appendChild(w.el); front_(w); place(w); showHome(false);
 }
 function closeWin(w){const i=W.indexOf(w);if(i>=0)W.splice(i,1);if(w.timer)clearInterval(w.timer);w.el.remove();}
 function front_(w){w.el.style.zIndex=++zTop;}
@@ -217,7 +240,7 @@ function feed(dets,now){ // new tracking data: update targets and pinch state ma
   for(const s of slots){
     const d=s.det;
     if(!d)continue;
-    s.seen=now; s.size=d.size; s.fist=d.fist; s.tip=d.tip; s.thumb=d.thumb;
+    s.seen=now; s.size=d.size; s.fist=d.fist; s.tip=d.tip; s.thumb=d.thumb; s.lmT=d.p;
     if(!s.pinch){
       s.tgt=d.tip; if(d.ratio>0.75||!s.preTip)s.preTip=d.tip;
       s.pc = d.ratio<0.45 ? s.pc+1 : 0;
@@ -230,6 +253,8 @@ function feed(dets,now){ // new tracking data: update targets and pinch state ma
   }
 }
 function step(now){ // every display frame
+  updateView();
+  for(const w of W){ if(!w.held&&w.dir){ project(w.dir,w.pv); w.vis=w.pv.vis; if(w.pv.vis){w.x=w.pv.x;w.y=w.pv.y;} } }
   const grabsByWin=new Map();
   for(const s of slots){
     const alive=now-s.seen<250;
@@ -242,6 +267,7 @@ function step(now){ // every display frame
     const dx=s.tgt[0]-s.pt[0], dy=s.tgt[1]-s.pt[1], dd=Math.hypot(dx,dy);
     if(dd>2){ const a=Math.min(0.8,0.18+dd/140); s.pt[0]+=dx*a; s.pt[1]+=dy*a; }
     s.sizeS+= (s.size-s.sizeS)*0.2;
+    if(s.lmT){ if(!s.sm)s.sm=s.lmT.map(q=>q.slice()); else for(let i=0;i<21;i++){s.sm[i][0]+=(s.lmT[i][0]-s.sm[i][0])*0.4;s.sm[i][1]+=(s.lmT[i][1]-s.sm[i][1])*0.4;} }
     setVis(s,true);
     s.ring.style.transform=`translate(${s.pt[0]}px,${s.pt[1]}px)`;
     s.ring.classList.toggle('pinch',s.pinch);
@@ -298,7 +324,7 @@ function step(now){ // every display frame
       }
     }
   }
-  for(const w of W){ if(!grabsByWin.has(w))w.d0=null; const ds=w.ts-w.s; if(Math.abs(ds)>0.001)w.s+=ds*0.35; place(w); }
+  for(const w of W){ const held=grabsByWin.has(w); if(!held)w.d0=null; w.held=held; if(held){w.vis=true; w.dir=unproject(w.x,w.y);} const ds=w.ts-w.s; if(Math.abs(ds)>0.001)w.s+=ds*0.35; place(w); }
   const ft=Math.max(...slots.map(s=>s.fistT));
   if(now<fistCooldown){fistEl.style.display='none';}
   else if(ft>250){fistEl.style.display='block';fistEl.textContent='✊ '+Math.min(100,Math.round(ft/12))+'%';
@@ -311,7 +337,7 @@ function analyse(lm){
   const size=Math.max(dist(p[0],p[9]),20);
   const ratio=dist(p[4],p[8])/size;
   let fist=true; for(const [t,pip] of [[8,6],[12,10],[16,14],[20,18]]){ if(!(dist(p[t],p[0])<dist(p[pip],p[0])*1.05)) fist=false; }
-  return {size,ratio,tip:p[8],thumb:p[4],base:p[5],fist};
+  return {size,ratio,tip:p[8],thumb:p[4],base:p[5],fist,p};
 }
 
 // ---------- main ----------
@@ -353,8 +379,55 @@ function loop(t){
   requestAnimationFrame(loop);
   if(fresh){ const m=fresh; fresh=null; feed(m.hands.map(analyse),t); }
   step(t);
+  drawHands();
   if(t-fpsT>1000){ hud.textContent=`${frames}fps • ${Math.round(lastMs)}ms`; frames=0; fpsT=t; }
   renderEnv(t);
   if(ready&&!busy)pump();
 }
+
+// ---------- virtual hand (only inside 360 worlds): soft ghost hand, no skeleton ----------
+const CHAINS=[[1,2,3,4],[5,6,7,8],[9,10,11,12],[13,14,15,16],[17,18,19,20]];
+function drawHands(){
+  if(envName==='camera')return;
+  hctx.clearRect(0,0,handCv.width,handCv.height);
+  hctx.lineCap='round'; hctx.lineJoin='round';
+  for(const s of slots){
+    if(!(s.vis||s.fake)||!s.sm)continue; const P=s.sm;
+    const sz=Math.max(Math.hypot(P[0][0]-P[9][0],P[0][1]-P[9][1]),30);
+    // palm
+    hctx.beginPath(); [0,1,5,9,13,17].forEach((i,k)=>k?hctx.lineTo(P[i][0],P[i][1]):hctx.moveTo(P[i][0],P[i][1])); hctx.closePath();
+    hctx.fillStyle='rgba(215,235,255,.55)'; hctx.fill();
+    hctx.strokeStyle='rgba(215,235,255,.55)'; hctx.lineWidth=sz*0.16; hctx.stroke();
+    for(const [w,col] of [[sz*0.25,'rgba(140,200,255,.28)'],[sz*0.17,'rgba(235,246,255,.72)']]){
+      hctx.strokeStyle=col; hctx.lineWidth=w;
+      for(const c of CHAINS){ hctx.beginPath(); hctx.moveTo(P[c[0]][0],P[c[0]][1]); for(let k=1;k<c.length;k++)hctx.lineTo(P[c[k]][0],P[c[k]][1]); hctx.stroke(); }
+    }
+    if(s.pinch){ hctx.fillStyle='rgba(255,255,255,.95)'; hctx.beginPath(); hctx.arc(s.pt[0],s.pt[1],sz*0.1,0,7); hctx.fill(); }
+  }
+}
+
+// ---------- tutorial (Arabic, animated, hand-driven) ----------
+const TUT=[
+ {t:'ارفع يدك أمام الكاميرا',d:'أبعد يدك عن الكاميرا قليلاً بحيث تظهر كاملة. ستظهر دائرة صغيرة عند أصابعك.',svg:'<g class="fl"><rect x="50" y="62" width="60" height="48" rx="16"/><rect x="52" y="22" width="9" height="46" rx="5"/><rect x="65" y="14" width="9" height="52" rx="5"/><rect x="78" y="16" width="9" height="50" rx="5"/><rect x="91" y="24" width="9" height="44" rx="5"/><rect x="26" y="66" width="30" height="9" rx="5" transform="rotate(-35 40 70)"/></g>'},
+ {t:'اضغط = قرصة',d:'قرّب الإبهام من السبابة حتى يلمسا بعضهما، مثل ما تضغط زر. وافتحهما لتترك.',svg:'<circle class="ringp" cx="80" cy="60" r="14"/><rect class="tA" x="30" y="55" width="40" height="12" rx="6"/><rect class="tB" x="90" y="55" width="40" height="12" rx="6"/>'},
+ {t:'حرّك النافذة',d:'اقرص على النافذة واستمر بالقرص وحرّك يدك. أفلت لتثبّتها في مكانها.',svg:'<g class="mv"><rect x="40" y="30" width="80" height="60" rx="10"/><circle cx="80" cy="60" r="8" class="dotw"/></g>'},
+ {t:'كبّر وصغّر',d:'اقرص الدائرة الصغيرة أسفل يمين النافذة واسحبها، أو اقرص النافذة بيديك الاثنتين وباعد بينهما. اسحب يدك نحوك لتقريب النافذة.',svg:'<g class="sc"><rect x="45" y="30" width="70" height="50" rx="9"/></g><circle class="dotw" cx="125" cy="90" r="7"/>'},
+ {t:'غيّر العالم',d:'اضغط زر الشبكة بالأسفل ثم اختر غيوم أو غرفة أو فضاء. أو اقبض يدك (قبضة) ثانية ونصف لتبديل العالم.',svg:'<g class="fi"><circle cx="80" cy="60" r="26"/><circle cx="80" cy="60" r="38" class="pr"/></g>'},
+ {t:'ثبّت النوافذ على الحائط',d:'ضع النافذة في مكان ثم دُر بالجوال: تبقى في مكانها بالغرفة، وترجع لها لما تلتفت.',svg:'<g class="pn"><rect x="62" y="35" width="40" height="30" rx="6"/></g><path class="wl" d="M10 100 H150"/>'}
+];
+const tut=document.createElement('div'); tut.id='tut'; document.body.appendChild(tut);
+let tutI=0, tutTimer=null;
+function renderTut(){
+  const st=TUT[tutI];
+  tut.innerHTML=`<div class="tbox"><svg viewBox="0 0 160 120" class="tsvg">${st.svg}</svg><div class="tt">${st.t}</div><div class="td">${st.d}</div><div class="tdots">${TUT.map((_,i)=>`<b class="${i===tutI?'on':''}"></b>`).join('')}</div><div class="tbtn"><span data-tap id="tskip">تخطي</span><span data-tap id="tnext">${tutI===TUT.length-1?'ابدأ':'التالي'}</span></div></div>`;
+  document.getElementById('tnext').onclick=()=>{ if(tutI>=TUT.length-1)closeTut(); else {tutI++;renderTut();restartTutTimer();} };
+  document.getElementById('tskip').onclick=closeTut;
+}
+function restartTutTimer(){ clearInterval(tutTimer); tutTimer=setInterval(()=>{ if(tutI<TUT.length-1){tutI++;renderTut();} },9000); }
+function openTut(){ tutI=0; showHome(false); tut.style.display='flex'; renderTut(); restartTutTimer(); }
+function closeTut(){ clearInterval(tutTimer); tut.style.display='none'; localStorage.setItem('wa_tut','1'); showHome(true); }
+dbtn('dhelp','<b style="font-size:20px">؟</b>',openTut);
+if(!localStorage.getItem('wa_tut')&&!/notut/.test(location.hash))setTimeout(openTut,3200);
+
+if(/fakehand/.test(location.hash)){const B=[[560,300],[520,270],[495,235],[480,205],[470,180],[535,185],[532,140],[530,112],[528,88],[560,180],[565,130],[567,98],[568,70],[585,185],[595,140],[600,112],[603,90],[608,200],[622,165],[630,142],[636,122]];slots[0].sm=B;slots[0].fake=true;slots[0].pt=[528,88];}
 init();

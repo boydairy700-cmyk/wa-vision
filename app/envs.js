@@ -3,8 +3,10 @@ import * as THREE from './lib/three.module.min.js';
 function rnd(a,b){return a+Math.random()*(b-a);}
 function cv(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c;}
 
+let _ct=null;
 function cloudsTexture(){
-  const W=2048,H=1024,c=cv(W,H),g=c.getContext('2d');
+  if(_ct)return _ct;
+  const W=2048,H=1024,c=cv(1024,512),g=c.getContext('2d');g.scale(0.5,0.5);
   let gr=g.createLinearGradient(0,0,0,H*0.5);
   gr.addColorStop(0,'#1f4fa8');gr.addColorStop(0.6,'#5fa2e8');gr.addColorStop(1,'#cfe6fb');
   g.fillStyle=gr;g.fillRect(0,0,W,H*0.5);
@@ -21,12 +23,12 @@ function cloudsTexture(){
       g.fillStyle=q;g.fillRect(x+dx-r,y-r,r*2,r*2);
     }
   }
-  for(let i=0;i<260;i++){const y=rnd(H*0.18,H*0.5);puff(rnd(0,W),y,rnd(40,130)*(0.5+y/H),rnd(0.25,0.6));}
-  for(let i=0;i<700;i++){const y=rnd(H*0.46,H*0.95);puff(rnd(0,W),y,rnd(60,200),rnd(0.35,0.8));}
-  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;
+  for(let i=0;i<150;i++){const y=rnd(H*0.18,H*0.5);puff(rnd(0,W),y,rnd(40,130)*(0.5+y/H),rnd(0.25,0.6));}
+  for(let i=0;i<380;i++){const y=rnd(H*0.46,H*0.95);puff(rnd(0,W),y,rnd(60,200),rnd(0.35,0.8));}
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.generateMipmaps=false;t.minFilter=THREE.LinearFilter;_ct=t;return t;
 }
 function nebulaTexture(){
-  const W=2048,H=1024,c=cv(W,H),g=c.getContext('2d');
+  const W=2048,H=1024,c=cv(1024,512),g=c.getContext('2d');g.scale(0.5,0.5);
   g.fillStyle='#02030a';g.fillRect(0,0,W,H);
   const cols=['rgba(120,60,200,','rgba(40,120,220,','rgba(220,60,140,','rgba(30,200,180,'];
   for(let i=0;i<40;i++){
@@ -35,7 +37,7 @@ function nebulaTexture(){
       q.addColorStop(0,col+'0.28)');q.addColorStop(1,col+'0)');g.fillStyle=q;g.fillRect(x+dx-r,y-r,2*r,2*r);}
   }
   for(let i=0;i<2500;i++){const a=rnd(0.4,1);g.fillStyle=`rgba(255,255,255,${a})`;const s=Math.random()<0.05?2.2:1.1;g.fillRect(rnd(0,W),rnd(0,H),s,s);}
-  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.generateMipmaps=false;t.minFilter=THREE.LinearFilter;return t;
 }
 function planetTexture(){
   const c=cv(512,256),g=c.getContext('2d');
@@ -52,22 +54,19 @@ function woodTexture(){
 
 export function buildEnvs(){
   const envs={};
-  // clouds
-  { const s=new THREE.Scene();
-    const m=new THREE.Mesh(new THREE.SphereGeometry(50,48,32),new THREE.MeshBasicMaterial({map:cloudsTexture(),side:THREE.BackSide}));
-    s.add(m); envs.clouds={scene:s,update(t){m.rotation.y=t*0.002;}}; }
-  // space
-  { const s=new THREE.Scene();
-    s.add(new THREE.Mesh(new THREE.SphereGeometry(80,48,32),new THREE.MeshBasicMaterial({map:nebulaTexture(),side:THREE.BackSide})));
+  envs.mk_clouds=()=>{ const s=new THREE.Scene();
+    const m=new THREE.Mesh(new THREE.SphereGeometry(50,32,20),new THREE.MeshBasicMaterial({map:cloudsTexture(),side:THREE.BackSide}));
+    s.add(m); envs.clouds={scene:s,update(t){m.rotation.y=t*0.002;}}; };
+  envs.mk_space=()=>{ const s=new THREE.Scene();
+    s.add(new THREE.Mesh(new THREE.SphereGeometry(80,32,20),new THREE.MeshBasicMaterial({map:nebulaTexture(),side:THREE.BackSide})));
     const p=new THREE.Mesh(new THREE.SphereGeometry(7,48,32),new THREE.MeshLambertMaterial({map:planetTexture()}));
     p.position.set(-14,4,-30);s.add(p);
     const ring=new THREE.Mesh(new THREE.RingGeometry(10,15,64),new THREE.MeshBasicMaterial({color:0xd8b88a,side:THREE.DoubleSide,transparent:true,opacity:0.55}));
     ring.position.copy(p.position);ring.rotation.x=1.2;ring.rotation.y=0.3;s.add(ring);
     const moon=new THREE.Mesh(new THREE.SphereGeometry(1.6,32,24),new THREE.MeshLambertMaterial({color:0xbbbbc8}));moon.position.set(18,-3,-24);s.add(moon);
     s.add(new THREE.AmbientLight(0x404060,1.2));const L=new THREE.DirectionalLight(0xffffff,2.4);L.position.set(20,10,10);s.add(L);
-    envs.space={scene:s,update(t){p.rotation.y=t*0.05;ring.rotation.z=t*0.01;moon.position.x=18*Math.cos(t*0.05);moon.position.z=-24+6*Math.sin(t*0.05);}}; }
-  // new room
-  { const s=new THREE.Scene();s.background=new THREE.Color(0xe8e2d8);
+    envs.space={scene:s,update(t){p.rotation.y=t*0.05;ring.rotation.z=t*0.01;moon.position.x=18*Math.cos(t*0.05);moon.position.z=-24+6*Math.sin(t*0.05);}}; };
+  envs.mk_room3d=()=>{ const s=new THREE.Scene();s.background=new THREE.Color(0xe8e2d8);
     const wall=new THREE.MeshLambertMaterial({color:0xefe7da});
     const floor=new THREE.Mesh(new THREE.PlaneGeometry(8,8),new THREE.MeshLambertMaterial({map:woodTexture()}));floor.rotation.x=-Math.PI/2;s.add(floor);
     const ceil=new THREE.Mesh(new THREE.PlaneGeometry(8,8),new THREE.MeshLambertMaterial({color:0xffffff}));ceil.rotation.x=Math.PI/2;ceil.position.y=3;s.add(ceil);
@@ -99,8 +98,7 @@ export function buildEnvs(){
     box(0.05,1.5,0.05,1.2,0.75,1.5,0x333333);const sh=new THREE.Mesh(new THREE.ConeGeometry(0.3,0.35,20,1,true),new THREE.MeshBasicMaterial({color:0xffe6a8,side:THREE.DoubleSide}));sh.position.set(1.2,1.6,1.5);s.add(sh);
     s.add(new THREE.AmbientLight(0xffffff,1.0));
     const hemi=new THREE.HemisphereLight(0xcfe6ff,0x8a6a4a,1.4);s.add(hemi);
-    const pl=new THREE.PointLight(0xffd9a0,18,9);pl.position.set(1.2,1.6,1.5);s.add(pl);
-    const sun=new THREE.DirectionalLight(0xfff2d6,1.4);sun.position.set(0,3,-6);s.add(sun);
-    envs.room3d={scene:s,update(){}}; }
+        const sun=new THREE.DirectionalLight(0xfff2d6,1.4);sun.position.set(0,3,-6);s.add(sun);
+    envs.room3d={scene:s,update(){}}; };
   return envs;
 }
