@@ -35,7 +35,7 @@ export function createHand(canvas){
     const c=Math.cos(-th), s=Math.sin(-th);
     const loc=(a,bp)=>{ const dx=P[bp][0]-P[a][0], dy=-(P[bp][1]-P[a][1]); let lx=dx*c-dy*s, ly=dx*s+dy*c; if(mir)lx=-lx; return [lx,ly]; };
     // note: loc() uses rotated vectors relative to the already-rotated root, so angles are in hand frame
-    const setZX=(bone,restKey,zang,xang)=>{ Rz.setFromAxisAngle(az,zang); Rx.setFromAxisAngle(ax,xang); bone.quaternion.copy(Rz).multiply(Rx); };
+    const setZX=(bone,restKey,zang,xang)=>{ Rz.setFromAxisAngle(az,zang); Rx.setFromAxisAngle(ax,xang); Rz.multiply(Rx); bone.quaternion.slerp(Rz,0.5); };
     for(const key in FING){
       const [m,nm]=FING[key];
       const seg=[[m,m+1],[m+1,m+2],[m+2,m+3]];
@@ -46,13 +46,13 @@ export function createHand(canvas){
         const [a,bp]=seg[i]; const dx=P[bp][0]-P[a][0], dy=P[bp][1]-P[a][1];
         const l2=Math.hypot(dx,dy)/sc; const pitch=Math.acos(Math.min(1,l2/Ls[i]));
         let flex=Math.max(0,pitch-prevPitch); flex=Math.min(flex*1.15,1.9); prevPitch=Math.max(prevPitch,pitch);
-        let z=0; if(i===0){ const v=loc(a,bp); z=ang(v[0],v[1])-r.rz[nm+'Metacarpal']; z=Math.max(-0.5,Math.min(0.5,z)); }
+        let z=0; if(i===0){ const v=loc(a,bp); z=ang(v[0],v[1])-r.rz[nm+'Metacarpal']; z=Math.max(-0.3,Math.min(0.3,z)); }
         setZX(r.b[names[i]],null,i===0?z:0,-flex);
       }
     }
     // thumb: planar chain
     const T=[[1,2],[2,3],[3,4]], tn=['Thumb1','Thumb2','Thumb3']; let prev=0;
-    for(let i=0;i<3;i++){ const v=loc(T[i][0],T[i][1]); const a=ang(v[0],v[1]); let z=a-prev; if(i>0)z=Math.max(-1.4,Math.min(1.4,z)); prev=a; Rz.setFromAxisAngle(az,z); r.b[tn[i]].quaternion.copy(Rz); }
+    for(let i=0;i<3;i++){ const v=loc(T[i][0],T[i][1]); const a=ang(v[0],v[1]); let z=a-prev; if(i>0)z=Math.max(-1.4,Math.min(1.4,z)); prev=a; Rz.setFromAxisAngle(az,z); r.b[tn[i]].quaternion.slerp(Rz,0.5); }
     r.b.Thumb1.quaternion.premultiply(Rx.setFromAxisAngle(ax,0));
   }
   return {

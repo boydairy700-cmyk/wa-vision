@@ -8,9 +8,9 @@ const cam=$('#cam'), envCv=$('#env'), handCv=$('#hand3d'), wins=$('#wins'), dock
 let front=false, envName='camera';
 const hand3=createHand(handCv);
 const gameRoot=document.createElement('div'); gameRoot.id='game'; document.body.appendChild(gameRoot);
-let gameOn=false;
+let gameOn=false, gameMode='tower';
 const game=createGame(gameRoot,()=>{gameOn=false;wins.style.display='';dock.style.display='';hud.style.display='';showHome(true);});
-function openGame(){ updateView(); { const eu=new THREE.Euler().setFromQuaternion(qView,'YXZ'); qEnvG.setFromAxisAngle(YAX,-eu.y); } gpos.set(0,0,0); gameOn=true; wins.style.display='none'; dock.style.display='none'; hud.style.display='none'; showHome(false); game.start(); }
+function openGame(mode){ updateView(); { const eu=new THREE.Euler().setFromQuaternion(qView,'YXZ'); qEnvG.setFromAxisAngle(YAX,-eu.y); } gpos.set(0,0,0); gameMode=mode||'tower'; gameOn=true; wins.style.display='none'; dock.style.display='none'; hud.style.display='none'; showHome(false); game.start(mode||'tower'); }
 const ENV_ORDER=['camera','clouds','room3d','space'];
 
 // ---------- camera ----------
@@ -138,6 +138,7 @@ const IC={
  flip:svg('<path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.5"/><path d="M20 4v4.5h-4.5"/><path d="M20 12a8 8 0 0 1-13.7 5.6L4 15.5"/><path d="M4 20v-4.5h4.5"/>'),
  home:svg('<circle cx="6" cy="6" r="2"/><circle cx="12" cy="6" r="2"/><circle cx="18" cy="6" r="2"/><circle cx="6" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="18" cy="12" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="12" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>'),
  store:svg('<path d="M5 8h14l-1 11H6z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/><path d="M10.2 12.6v3l3-1.5z" fill="currentColor"/>'),
+ roomi:svg('<path d="M4 20V9l8-5 8 5v11z"/><path d="M8 20v-6h8v6"/><path d="M14 8l3 3"/>'),
  down:svg('<path d="M6 9l6 6 6-6"/>'), up:svg('<path d="M6 15l6-6 6 6"/>')
 };
 const APPS={
@@ -149,6 +150,7 @@ const APPS={
  tiktok:{t:'تيك توك',g:'linear-gradient(160deg,#2b2b2b,#000)',ic:'tbrand',url:'https://www.tiktok.com/'},
  video:{t:'فيديو',g:'linear-gradient(160deg,#b58bff,#6a3df0)',ic:'video'},
  draw:{t:'رسم',g:'linear-gradient(160deg,#ffc15a,#f2711c)',ic:'draw'},
+ room:{t:'غرفة التفاعل',g:'linear-gradient(160deg,#ffcf6b,#e07a2b)',ic:'roomi'},
  store:{t:'متجر الألعاب',g:'linear-gradient(160deg,#37d6a0,#0c7bd6)',ic:'store'},
  clock:{t:'ساعة',g:'linear-gradient(160deg,#5b6275,#1e2230)',ic:'clock'}
 };
@@ -178,7 +180,7 @@ function mkApp(kind){
   d.innerHTML=`<div class="ttl">${APPS[kind].t}</div><span class="pill"></span><div class="content"><div class="card ${['video','draw','clock','store'].includes(kind)?'tr':''}">${inner}</div></div><div class="below"><span class="xx" data-tap></span><span class="grab"></span><span class="rz"></span></div>`;
   const w={id:++winId,kind,el:d,x:innerWidth/2,y:innerHeight/2,s:0.5,ts:0.5};
   d.querySelector('.xx').onclick=()=>closeWin(w);
-  if(kind==='store') d.querySelectorAll('.pbtn,.gb.rdy').forEach(b=>b.onclick=openGame);
+  if(kind==='store') d.querySelectorAll('.pbtn,.gb.rdy').forEach(b=>b.onclick=()=>openGame('tower'));
   if(kind==='video'){const v=d.querySelector('video'),p=d.querySelector('.play');p.onclick=()=>{if(v.paused){v.play();p.textContent='⏸';}else{v.pause();p.textContent='▶';}};}
   if(kind==='clock'){const f=()=>{const n=new Date();d.querySelector('.big').textContent=n.toLocaleTimeString('ar-OM',{hour:'2-digit',minute:'2-digit'});d.querySelector('.dt').textContent=n.toLocaleDateString('ar-OM',{weekday:'long',day:'numeric',month:'long'});};f();w.timer=setInterval(f,1000);}
   if(kind==='draw'){
@@ -191,6 +193,7 @@ function mkApp(kind){
   return w;
 }
 function openWin(kind){
+  if(kind==='room'){ openGame('room'); return; }
   const ex=W.find(w=>w.kind===kind); if(ex){front_(ex);showHome(false);return;}
   const w=mkApp(kind), n=W.length;
   w.s=w.ts=clamp(innerHeight*0.72/(BH+40),0.35,1.1);
@@ -304,13 +307,33 @@ function updatePose(now){
   if(!live.length){ t=(now-lastSeenAny>1500)?'🖐 لا أرى يدك: ضعها أمام الكاميرا، بعيدة قليلاً وبإضاءة جيدة':'…'; }
   else { const s=live[0]; t=s.pinch?'🤏 قرصة':(s.fist?'✊ قبضة':'🖐 يد مفتوحة'); }
   if(live.length)lastSeenAny=now;
-  pose.textContent=t+'  •  تتبع '+Math.round(trackFps)+' ص/ث';
+  pose.textContent=t+'  •  تتبع '+Math.round(trackFps)+' ص/ث'+(gameOn||envName!=='camera'?'  •  خطوات '+stepCount:'');
   pose.classList.toggle('bad',!live.length);
   const inWorld=gameOn||envName!=='camera';
-  mvPad.style.display=inWorld?'grid':'none';
+  mvPad.style.display='none';
 }
 let lastSeenAny=0, trackFps=0, trackN=0, trackT=0;
+
+// ---------- real walking: step detection from the phone's motion sensor ----------
+let stepQ=0, accLP=9.8, lastStep=0, accHP=0, prevHP=0, armed=true;
+addEventListener('devicemotion',e=>{
+  const g=e.accelerationIncludingGravity; if(!g||g.x==null)return;
+  const m=Math.hypot(g.x,g.y,g.z); accLP+=(m-accLP)*0.08; accHP=m-accLP;
+  const now=performance.now();
+  if(armed&&prevHP<=2.0&&accHP>2.0&&now-lastStep>340&&now-lastStep<2500+340||(armed&&prevHP<=2.0&&accHP>2.0&&now-lastStep>=340)){ lastStep=now; armed=false; stepQ+=0.55; stepCount++; }
+  if(accHP<0.6)armed=true; prevHP=accHP;
+});
+let stepCount=0;
+function applySteps(now){
+  if(stepQ<=0.001){ lastMv=now; return; }
+  const dt=Math.min(0.05,(now-(lastMv||now))/1000); lastMv=now;
+  const d=Math.min(stepQ,1.8*dt); stepQ-=d;
+  const e=new THREE.Euler().setFromQuaternion(qView,'YXZ'); const yaw=e.y;
+  const p=gameOn?gpos:pos; p.x+=-Math.sin(yaw)*d; p.z+=-Math.cos(yaw)*d;
+  const L=gameOn?(gameMode==='room'?[2.2,0,1.2]:[4,0,3]):(LIM[envName]||[2,2,2]); p.x=clamp(p.x,-L[0],L[0]); p.z=clamp(p.z,-L[2],L[2]);
+}
 function step(now){ // every display frame
+  applySteps(now);
   updateView();
   for(const w of W){ if(!w.held&&w.dir){ project(w.dir,w.pv); w.vis=w.pv.vis; if(w.pv.vis){w.x=w.pv.x;w.y=w.pv.y;} } }
   const grabsByWin=new Map();
@@ -429,7 +452,7 @@ function pump(){
   createImageBitmap(cam,{resizeWidth:w,resizeHeight:h,resizeQuality:'low'}).then(b=>worker.postMessage({type:'frame',bmp:b,t:performance.now()},[b])).catch(()=>{busy=false;setTimeout(pump,50);});
 }
 async function init(){
-  if(/nocam/.test(location.hash)){msg.style.display='none';showHome(true);setEnv((location.hash.match(/env=(\w+)/)||[0,'camera'])[1]);if(/gameopen/.test(location.hash)){openGame();}else if(/storeopen/.test(location.hash)){openWin('store');}else if(/open/.test(location.hash)){openWin('draw');openWin('browser');}
+  if(/nocam/.test(location.hash)){msg.style.display='none';showHome(true);setEnv((location.hash.match(/env=(\w+)/)||[0,'camera'])[1]);if(/gameopen/.test(location.hash)){openGame(/room/.test(location.hash)?'room':'tower');}else if(/storeopen/.test(location.hash)){openWin('store');}else if(/open/.test(location.hash)){openWin('draw');openWin('browser');}
     if(/track/.test(location.hash)){await startCam().catch(()=>{});await startWorker();pump();} requestAnimationFrame(loop);return;}
   try{
     await startCam();
@@ -473,7 +496,7 @@ const TUT=[
  {t:'حرّك النافذة',d:'اقرص على النافذة واستمر بالقرص وحرّك يدك. أفلت لتثبّتها في مكانها.',svg:'<g class="mv"><rect x="40" y="30" width="80" height="60" rx="10"/><circle cx="80" cy="60" r="8" class="dotw"/></g>'},
  {t:'كبّر وصغّر',d:'اقرص الدائرة الصغيرة أسفل يمين النافذة واسحبها، أو اقرص النافذة بيديك الاثنتين وباعد بينهما. اسحب يدك نحوك لتقريب النافذة.',svg:'<g class="sc"><rect x="45" y="30" width="70" height="50" rx="9"/></g><circle class="dotw" cx="125" cy="90" r="7"/>'},
  {t:'غيّر العالم',d:'اضغط زر الشبكة بالأسفل ثم اختر غيوم أو غرفة أو فضاء. أو اقبض يدك (قبضة) ثانية ونصف لتبديل العالم.',svg:'<g class="fi"><circle cx="80" cy="60" r="26"/><circle cx="80" cy="60" r="38" class="pr"/></g>'},
- {t:'ثبّت النوافذ على الحائط',d:'ضع النافذة في مكان ثم دُر بالجوال: تبقى في مكانها بالغرفة، وترجع لها لما تلتفت.',svg:'<g class="pn"><rect x="62" y="35" width="40" height="30" rx="6"/></g><path class="wl" d="M10 100 H150"/>'}
+ {t:'ثبّت النوافذ على الحائط',d:'ضع النافذة في مكان ثم دُر بالجوال: تبقى في مكانها بالغرفة. وإذا مشيت بخطوات حقيقية تتحرك أنت داخل العالم.',svg:'<g class="pn"><rect x="62" y="35" width="40" height="30" rx="6"/></g><path class="wl" d="M10 100 H150"/>'}
 ];
 const tut=document.createElement('div'); tut.id='tut'; document.body.appendChild(tut);
 let tutI=0, tutTimer=null;
@@ -489,5 +512,15 @@ function closeTut(){ clearInterval(tutTimer); tut.style.display='none'; localSto
 dbtn('dhelp','<b style="font-size:20px">؟</b>',openTut);
 if(!localStorage.getItem('wa_tut')&&!/notut/.test(location.hash))setTimeout(openTut,3200);
 
-if(/fakehand/.test(location.hash)){const B=[[560,300],[520,270],[495,235],[480,205],[470,180],[535,185],[532,140],[530,112],[528,88],[560,180],[565,130],[567,98],[568,70],[585,185],[595,140],[600,112],[603,90],[608,200],[622,165],[630,142],[636,122]];if(/fakefist/.test(location.hash)){const F=[[560,300],[520,270],[500,240],[510,215],[525,205],[535,185],[536,150],[538,172],[540,190],[560,180],[562,138],[563,165],[562,188],[585,185],[588,148],[588,172],[586,192],[608,200],[612,170],[610,188],[606,202]];slots[0].sm=F;}else slots[0].sm=B;slots[0].fake=true;slots[0].pt=[528,88];}
+if(/fakehand/.test(location.hash)){
+  const pm=(location.hash.match(/pose=(\w+)/)||[0,'open'])[1];
+  const mk=(curls,thumb,mir,ang)=>{ // synthetic landmarks: foreshortened fingers
+    const w=[560,300], S=1, P=[w.slice()]; const cx=(x,y)=>[w[0]+(mir?-1:1)*x*S, w[1]-y*S];
+    P[1]=cx(-25,25);P[2]=cx(thumb[0][0],thumb[0][1]);P[3]=cx(thumb[1][0],thumb[1][1]);P[4]=cx(thumb[2][0],thumb[2][1]);
+    const bx=[-18,-3,12,27], by=[120,125,120,108], L=[[43,26,20],[48,28,21],[44,26,20],[36,20,17]], sp=[-0.12,-0.02,0.07,0.17];
+    for(let f=0;f<4;f++){ const c=curls[f]; let x=bx[f],y=by[f]; P[5+f*4]=cx(x,y); let pitch=0; const pit=[c*1.25,c*1.25+c*0.9,c*1.25+c*1.8];
+      for(let k=0;k<3;k++){ const l=L[f][k]*Math.cos(Math.min(pit[k],2.6)); x+=Math.sin(sp[f])*l; y+=Math.cos(sp[f])*l; P[6+f*4+k]=cx(x,y); } }
+    return P; };
+  const open=[0,0,0,0], poses={open:[open,[[-45,60],[-62,85],[-72,105]]],fist:[[1,1,1,1],[[-30,75],[-8,95],[8,105]]],point:[[0,1,1,1],[[-30,75],[-8,95],[8,105]]],pinch:[[.35,0,0,0],[[-40,70],[-30,105],[-20,125]]],left:[open,[[-45,60],[-62,85],[-72,105]]]};
+  const pp=poses[pm]||poses.open; slots[0].sm=mk(pp[0],pp[1],pm==='left'); slots[0].fake=true; slots[0].pt=[528,88]; }
 init();
