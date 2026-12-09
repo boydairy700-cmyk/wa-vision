@@ -160,14 +160,15 @@ const GAMES=[
  {n:'رمي الكرات',c:'فيزياء',g:'linear-gradient(160deg,#5bd0ff,#2a62e0)',e:'🏀',r:'4.7',st:'قريباً'},
  {n:'سباق الفضاء',c:'سباق',g:'linear-gradient(160deg,#9a6bff,#2a1a7a)',e:'🚀',r:'4.6',st:'قريباً'},
  {n:'غوص عميق',c:'استكشاف',g:'linear-gradient(160deg,#3ee0c0,#0a6a8f)',e:'🐠',r:'4.5',st:'قريباً'},
- {n:'رماية',c:'مهارة',g:'linear-gradient(160deg,#ff7a7a,#a3162c)',e:'🎯',r:'4.4',st:'قريباً'},
+ {n:'قناص',c:'مهارة',g:'linear-gradient(160deg,#ff7a7a,#a3162c)',e:'🎯',r:'4.8',st:'جاهزة',m:'sniper'},
+ {n:'معركة الأسلحة',c:'حركة',g:'linear-gradient(160deg,#6b7280,#1f2937)',e:'🔫',r:'4.7',st:'جاهزة',m:'fight'},
  {n:'بناء عالم',c:'إبداع',g:'linear-gradient(160deg,#8fe06a,#2f8f3c)',e:'🧊',r:'4.6',st:'قريباً'}];
 function storeHTML(){
   const cats=['الكل','فيزياء','سباق','مهارة','استكشاف'];
   return `<div class="store"><div class="shead"><b>متجر الألعاب</b><span>مجاناً • بيديك فقط</span></div>
   <div class="feat"><div class="fg">🧱</div><div class="ft"><small>لعبة الأسبوع</small><b>برج الكتل</b><span>اقرص، ارمِ، وأسقط البرج</span></div><div class="pbtn" data-tap>العب</div></div>
   <div class="chips">${cats.map((c,i)=>`<i data-tap class="${i?'':'on'}">${c}</i>`).join('')}</div>
-  <div class="grid">${GAMES.map(g=>`<div class="gc"><div class="gi" style="background:${g.g}">${g.e}</div><div class="gn">${g.n}</div><div class="gs">${g.c} • ★${g.r}</div><div class="gb ${g.st==='جاهزة'?'rdy':''}" data-tap>${g.st==='جاهزة'?'العب':'قريباً'}</div></div>`).join('')}</div></div>`;
+  <div class="grid">${GAMES.map(g=>`<div class="gc"><div class="gi" style="background:${g.g}">${g.e}</div><div class="gn">${g.n}</div><div class="gs">${g.c} • ★${g.r}</div><div class="gb ${g.st==='جاهزة'?'rdy':''}" data-m="${g.m||'tower'}" data-tap>${g.st==='جاهزة'?'العب':'قريباً'}</div></div>`).join('')}</div></div>`;
 }
 function mkApp(kind){
   const d=document.createElement('div'); d.className='win';
@@ -180,7 +181,7 @@ function mkApp(kind){
   d.innerHTML=`<div class="ttl">${APPS[kind].t}</div><span class="pill"></span><div class="content"><div class="card ${['video','draw','clock','store'].includes(kind)?'tr':''}">${inner}</div></div><div class="below"><span class="xx" data-tap></span><span class="grab"></span><span class="rz"></span></div>`;
   const w={id:++winId,kind,el:d,x:innerWidth/2,y:innerHeight/2,s:0.5,ts:0.5};
   d.querySelector('.xx').onclick=()=>closeWin(w);
-  if(kind==='store') d.querySelectorAll('.pbtn,.gb.rdy').forEach(b=>b.onclick=()=>openGame('tower'));
+  if(kind==='store') d.querySelectorAll('.pbtn,.gb.rdy').forEach(b=>b.onclick=()=>openGame(b.dataset.m||'tower'));
   if(kind==='video'){const v=d.querySelector('video'),p=d.querySelector('.play');p.onclick=()=>{if(v.paused){v.play();p.textContent='⏸';}else{v.pause();p.textContent='▶';}};}
   if(kind==='clock'){const f=()=>{const n=new Date();d.querySelector('.big').textContent=n.toLocaleTimeString('ar-OM',{hour:'2-digit',minute:'2-digit'});d.querySelector('.dt').textContent=n.toLocaleDateString('ar-OM',{weekday:'long',day:'numeric',month:'long'});};f();w.timer=setInterval(f,1000);}
   if(kind==='draw'){
@@ -330,7 +331,7 @@ function applySteps(now){
   const d=Math.min(stepQ,1.8*dt); stepQ-=d;
   const e=new THREE.Euler().setFromQuaternion(qView,'YXZ'); const yaw=e.y;
   const p=gameOn?gpos:pos; p.x+=-Math.sin(yaw)*d; p.z+=-Math.cos(yaw)*d;
-  const L=gameOn?(gameMode==='room'?[2.2,0,1.2]:[4,0,3]):(LIM[envName]||[2,2,2]); p.x=clamp(p.x,-L[0],L[0]); p.z=clamp(p.z,-L[2],L[2]);
+  const L=gameOn?(gameMode==='room'?[2.2,0,1.2]:(gameMode==='sniper'||gameMode==='fight')?[0.8,0,0.8]:[4,0,3]):(LIM[envName]||[2,2,2]); p.x=clamp(p.x,-L[0],L[0]); p.z=clamp(p.z,-L[2],L[2]);
 }
 function step(now){ // every display frame
   applySteps(now);
@@ -453,7 +454,7 @@ function pump(){
   createImageBitmap(cam,{resizeWidth:w,resizeHeight:h,resizeQuality:'low'}).then(b=>worker.postMessage({type:'frame',bmp:b,t:performance.now()},[b])).catch(()=>{busy=false;setTimeout(pump,50);});
 }
 async function init(){
-  if(/nocam/.test(location.hash)){msg.style.display='none';showHome(true);setEnv((location.hash.match(/env=(\w+)/)||[0,'camera'])[1]);if(/gameopen/.test(location.hash)){openGame(/room/.test(location.hash)?'room':'tower');}else if(/storeopen/.test(location.hash)){openWin('store');}else if(/open/.test(location.hash)){openWin('draw');openWin('browser');}
+  if(/nocam/.test(location.hash)){msg.style.display='none';showHome(true);setEnv((location.hash.match(/env=(\w+)/)||[0,'camera'])[1]);if(/gameopen/.test(location.hash)){openGame(/sniper/.test(location.hash)?'sniper':/fight/.test(location.hash)?'fight':/room/.test(location.hash)?'room':'tower');}else if(/storeopen/.test(location.hash)){openWin('store');}else if(/open/.test(location.hash)){openWin('draw');openWin('browser');}
     if(/track/.test(location.hash)){await startCam().catch(()=>{});await startWorker();pump();} requestAnimationFrame(loop);return;}
   try{
     await startCam();
