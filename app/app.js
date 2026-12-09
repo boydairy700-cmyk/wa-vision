@@ -1,10 +1,16 @@
 import * as THREE from './lib/three.module.min.js';
 import {buildEnvs} from './envs.js';
+import {createHand} from './hand3d.js';
+import {createGame} from './game.js';
 
 const $=s=>document.querySelector(s);
-const cam=$('#cam'), envCv=$('#env'), handCv=$('#hand'), wins=$('#wins'), dock=$('#dock'), hud=$('#hud'), msg=$('#msg'), fistEl=$('#fist');
+const cam=$('#cam'), envCv=$('#env'), handCv=$('#hand3d'), wins=$('#wins'), dock=$('#dock'), hud=$('#hud'), msg=$('#msg'), fistEl=$('#fist');
 let front=false, envName='camera';
-const hctx=handCv.getContext('2d');
+const hand3=createHand(handCv);
+const gameRoot=document.createElement('div'); gameRoot.id='game'; document.body.appendChild(gameRoot);
+let gameOn=false;
+const game=createGame(gameRoot,()=>{gameOn=false;wins.style.display='';dock.style.display='';hud.style.display='';showHome(true);});
+function openGame(){ gameOn=true; wins.style.display='none'; dock.style.display='none'; hud.style.display='none'; showHome(false); game.start(); }
 const ENV_ORDER=['camera','clouds','room3d','space'];
 
 // ---------- camera ----------
@@ -72,7 +78,7 @@ const VFOV=60; let FOCAL=1;
 const _v=new THREE.Vector3();
 function project(dir,out){ _v.copy(dir).applyQuaternion(qViewInv); if(_v.z>-0.08){out.vis=false;return;} out.vis=true; out.x=innerWidth/2+_v.x/(-_v.z)*FOCAL; out.y=innerHeight/2-_v.y/(-_v.z)*FOCAL; }
 function unproject(x,y){ return new THREE.Vector3((x-innerWidth/2)/FOCAL,-(y-innerHeight/2)/FOCAL,-1).normalize().applyQuaternion(qView); }
-function resize2(){ FOCAL=(innerHeight/2)/Math.tan(THREE.MathUtils.degToRad(VFOV/2)); threeCam.fov=VFOV; threeCam.updateProjectionMatrix(); handCv.width=innerWidth; handCv.height=innerHeight; }
+function resize2(){ FOCAL=(innerHeight/2)/Math.tan(THREE.MathUtils.degToRad(VFOV/2)); threeCam.fov=VFOV; threeCam.updateProjectionMatrix(); }
 addEventListener('resize',resize2); resize2();
 // drag to look (fallback when no gyro)
 let lookDrag=null;
@@ -86,7 +92,7 @@ function setEnv(name){
   const eu=new THREE.Euler().setFromQuaternion(qView,'YXZ'); qEnv.setFromAxisAngle(YAX,-eu.y); // new world starts in front of you
   const isCam=name==='camera';
   envCv.style.display=isCam?'none':'block'; cam.style.opacity=isCam?'1':'0';
-  hctx.clearRect(0,0,handCv.width,handCv.height);
+  hand3.clear();
   document.querySelectorAll('#dock button[data-env]').forEach(b=>b.classList.toggle('on',b.dataset.env===name));
   lastRenderT=0;
 }
@@ -131,6 +137,7 @@ const IC={
  space:svg('<circle cx="12" cy="12" r="5"/><path d="M3.2 15.5C1.6 13 6.5 8.4 14 6.6M20.8 8.5c1.6 2.5-3.3 7.1-10.8 8.9" stroke-width="1.5"/><circle cx="19" cy="5" r="1" fill="currentColor"/>'),
  flip:svg('<path d="M4 12a8 8 0 0 1 13.7-5.6L20 8.5"/><path d="M20 4v4.5h-4.5"/><path d="M20 12a8 8 0 0 1-13.7 5.6L4 15.5"/><path d="M4 20v-4.5h4.5"/>'),
  home:svg('<circle cx="6" cy="6" r="2"/><circle cx="12" cy="6" r="2"/><circle cx="18" cy="6" r="2"/><circle cx="6" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="18" cy="12" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="12" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>'),
+ store:svg('<path d="M5 8h14l-1 11H6z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/><path d="M10.2 12.6v3l3-1.5z" fill="currentColor"/>'),
  down:svg('<path d="M6 9l6 6 6-6"/>'), up:svg('<path d="M6 15l6-6 6 6"/>')
 };
 const APPS={
@@ -142,18 +149,36 @@ const APPS={
  tiktok:{t:'تيك توك',g:'linear-gradient(160deg,#2b2b2b,#000)',ic:'tbrand',url:'https://www.tiktok.com/'},
  video:{t:'فيديو',g:'linear-gradient(160deg,#b58bff,#6a3df0)',ic:'video'},
  draw:{t:'رسم',g:'linear-gradient(160deg,#ffc15a,#f2711c)',ic:'draw'},
+ store:{t:'متجر الألعاب',g:'linear-gradient(160deg,#37d6a0,#0c7bd6)',ic:'store'},
  clock:{t:'ساعة',g:'linear-gradient(160deg,#5b6275,#1e2230)',ic:'clock'}
 };
+
+const GAMES=[
+ {n:'برج الكتل',c:'فيزياء',g:'linear-gradient(160deg,#ffb15a,#e5481c)',e:'🧱',r:'4.8',st:'جاهزة'},
+ {n:'رمي الكرات',c:'فيزياء',g:'linear-gradient(160deg,#5bd0ff,#2a62e0)',e:'🏀',r:'4.7',st:'قريباً'},
+ {n:'سباق الفضاء',c:'سباق',g:'linear-gradient(160deg,#9a6bff,#2a1a7a)',e:'🚀',r:'4.6',st:'قريباً'},
+ {n:'غوص عميق',c:'استكشاف',g:'linear-gradient(160deg,#3ee0c0,#0a6a8f)',e:'🐠',r:'4.5',st:'قريباً'},
+ {n:'رماية',c:'مهارة',g:'linear-gradient(160deg,#ff7a7a,#a3162c)',e:'🎯',r:'4.4',st:'قريباً'},
+ {n:'بناء عالم',c:'إبداع',g:'linear-gradient(160deg,#8fe06a,#2f8f3c)',e:'🧊',r:'4.6',st:'قريباً'}];
+function storeHTML(){
+  const cats=['الكل','فيزياء','سباق','مهارة','استكشاف'];
+  return `<div class="store"><div class="shead"><b>متجر الألعاب</b><span>مجاناً • بيديك فقط</span></div>
+  <div class="feat"><div class="fg">🧱</div><div class="ft"><small>لعبة الأسبوع</small><b>برج الكتل</b><span>اقرص، ارمِ، وأسقط البرج</span></div><div class="pbtn" data-tap>العب</div></div>
+  <div class="chips">${cats.map((c,i)=>`<i data-tap class="${i?'':'on'}">${c}</i>`).join('')}</div>
+  <div class="grid">${GAMES.map(g=>`<div class="gc"><div class="gi" style="background:${g.g}">${g.e}</div><div class="gn">${g.n}</div><div class="gs">${g.c} • ★${g.r}</div><div class="gb ${g.st==='جاهزة'?'rdy':''}" data-tap>${g.st==='جاهزة'?'العب':'قريباً'}</div></div>`).join('')}</div></div>`;
+}
 function mkApp(kind){
   const d=document.createElement('div'); d.className='win';
   let inner='';
   if(APPS[kind].url) inner=`<iframe src="${APPS[kind].url}" allow="autoplay; fullscreen; encrypted-media"></iframe>`;
   if(kind==='video') inner=`<video loop playsinline src="https://storage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"></video><div class="play" data-tap>▶</div>`;
   if(kind==='draw') inner=`<canvas data-draw width="320" height="330"></canvas><div class="pal">${['#ffffff','#ff5a5a','#ffd24d','#4dd2ff','#6ee27a'].map(c=>`<b data-tap data-c="${c}" style="background:${c}"></b>`).join('')}<u data-tap>مسح</u></div>`;
+  if(kind==='store') inner=storeHTML();
   if(kind==='clock') inner=`<div class="clk"><div class="big"></div><div class="dt"></div></div>`;
-  d.innerHTML=`<div class="ttl">${APPS[kind].t}</div><span class="pill"></span><div class="content"><div class="card ${['video','draw','clock'].includes(kind)?'tr':''}">${inner}</div></div><div class="below"><span class="xx" data-tap></span><span class="grab"></span><span class="rz"></span></div>`;
+  d.innerHTML=`<div class="ttl">${APPS[kind].t}</div><span class="pill"></span><div class="content"><div class="card ${['video','draw','clock','store'].includes(kind)?'tr':''}">${inner}</div></div><div class="below"><span class="xx" data-tap></span><span class="grab"></span><span class="rz"></span></div>`;
   const w={id:++winId,kind,el:d,x:innerWidth/2,y:innerHeight/2,s:0.5,ts:0.5};
   d.querySelector('.xx').onclick=()=>closeWin(w);
+  if(kind==='store') d.querySelectorAll('.pbtn,.gb.rdy').forEach(b=>b.onclick=openGame);
   if(kind==='video'){const v=d.querySelector('video'),p=d.querySelector('.play');p.onclick=()=>{if(v.paused){v.play();p.textContent='⏸';}else{v.pause();p.textContent='▶';}};}
   if(kind==='clock'){const f=()=>{const n=new Date();d.querySelector('.big').textContent=n.toLocaleTimeString('ar-OM',{hour:'2-digit',minute:'2-digit'});d.querySelector('.dt').textContent=n.toLocaleDateString('ar-OM',{weekday:'long',day:'numeric',month:'long'});};f();w.timer=setInterval(f,1000);}
   if(kind==='draw'){
@@ -362,7 +387,7 @@ function pump(){
   createImageBitmap(cam,{resizeWidth:w,resizeHeight:h,resizeQuality:'low'}).then(b=>worker.postMessage({type:'frame',bmp:b,t:performance.now()},[b])).catch(()=>{busy=false;setTimeout(pump,50);});
 }
 async function init(){
-  if(/nocam/.test(location.hash)){msg.style.display='none';showHome(true);setEnv((location.hash.match(/env=(\w+)/)||[0,'camera'])[1]);if(/open/.test(location.hash)){openWin('draw');openWin('browser');}
+  if(/nocam/.test(location.hash)){msg.style.display='none';showHome(true);setEnv((location.hash.match(/env=(\w+)/)||[0,'camera'])[1]);if(/gameopen/.test(location.hash)){openGame();}else if(/storeopen/.test(location.hash)){openWin('store');}else if(/open/.test(location.hash)){openWin('draw');openWin('browser');}
     if(/track/.test(location.hash)){await startCam().catch(()=>{});await startWorker();pump();} requestAnimationFrame(loop);return;}
   try{
     await startCam();
@@ -379,6 +404,9 @@ function loop(t){
   requestAnimationFrame(loop);
   if(fresh){ const m=fresh; fresh=null; feed(m.hands.map(analyse),t); }
   step(t);
+  if(gameOn){ let inp=slots.map(s=>({pt:s.pt,pinch:s.pinch,vis:s.vis}));
+    if(/fakethrow/.test(location.hash)){ window.__t0=window.__t0||t; const e=t-window.__t0; if(e>800&&e<1100){const k=(e-800)/300; inp[0]={pt:[400,295-170*k],pinch:true,vis:true};} }
+    game.frame(t,inp); }
   drawHands();
   if(t-fpsT>1000){ hud.textContent=`${frames}fps • ${Math.round(lastMs)}ms`; frames=0; fpsT=t; }
   renderEnv(t);
@@ -387,23 +415,13 @@ function loop(t){
 
 // ---------- virtual hand (only inside 360 worlds): soft ghost hand, no skeleton ----------
 const CHAINS=[[1,2,3,4],[5,6,7,8],[9,10,11,12],[13,14,15,16],[17,18,19,20]];
+let handWas=false;
 function drawHands(){
-  if(envName==='camera')return;
-  hctx.clearRect(0,0,handCv.width,handCv.height);
-  hctx.lineCap='round'; hctx.lineJoin='round';
-  for(const s of slots){
-    if(!(s.vis||s.fake)||!s.sm)continue; const P=s.sm;
-    const sz=Math.max(Math.hypot(P[0][0]-P[9][0],P[0][1]-P[9][1]),30);
-    // palm
-    hctx.beginPath(); [0,1,5,9,13,17].forEach((i,k)=>k?hctx.lineTo(P[i][0],P[i][1]):hctx.moveTo(P[i][0],P[i][1])); hctx.closePath();
-    hctx.fillStyle='rgba(215,235,255,.55)'; hctx.fill();
-    hctx.strokeStyle='rgba(215,235,255,.55)'; hctx.lineWidth=sz*0.16; hctx.stroke();
-    for(const [w,col] of [[sz*0.25,'rgba(140,200,255,.28)'],[sz*0.17,'rgba(235,246,255,.72)']]){
-      hctx.strokeStyle=col; hctx.lineWidth=w;
-      for(const c of CHAINS){ hctx.beginPath(); hctx.moveTo(P[c[0]][0],P[c[0]][1]); for(let k=1;k<c.length;k++)hctx.lineTo(P[c[k]][0],P[c[k]][1]); hctx.stroke(); }
-    }
-    if(s.pinch){ hctx.fillStyle='rgba(255,255,255,.95)'; hctx.beginPath(); hctx.arc(s.pt[0],s.pt[1],sz*0.1,0,7); hctx.fill(); }
-  }
+  if(envName==='camera'){ if(handWas){hand3.clear();handWas=false;} return; }
+  const list=slots.map(s=>((s.vis||s.fake)&&s.sm)?s.sm:null);
+  const any=list.some(Boolean);
+  if(!any&&!handWas)return;
+  hand3.update(list); handWas=any;
 }
 
 // ---------- tutorial (Arabic, animated, hand-driven) ----------
@@ -429,5 +447,5 @@ function closeTut(){ clearInterval(tutTimer); tut.style.display='none'; localSto
 dbtn('dhelp','<b style="font-size:20px">؟</b>',openTut);
 if(!localStorage.getItem('wa_tut')&&!/notut/.test(location.hash))setTimeout(openTut,3200);
 
-if(/fakehand/.test(location.hash)){const B=[[560,300],[520,270],[495,235],[480,205],[470,180],[535,185],[532,140],[530,112],[528,88],[560,180],[565,130],[567,98],[568,70],[585,185],[595,140],[600,112],[603,90],[608,200],[622,165],[630,142],[636,122]];slots[0].sm=B;slots[0].fake=true;slots[0].pt=[528,88];}
+if(/fakehand/.test(location.hash)){const B=[[560,300],[520,270],[495,235],[480,205],[470,180],[535,185],[532,140],[530,112],[528,88],[560,180],[565,130],[567,98],[568,70],[585,185],[595,140],[600,112],[603,90],[608,200],[622,165],[630,142],[636,122]];if(/fakefist/.test(location.hash)){const F=[[560,300],[520,270],[500,240],[510,215],[525,205],[535,185],[536,150],[538,172],[540,190],[560,180],[562,138],[563,165],[562,188],[585,185],[588,148],[588,172],[586,192],[608,200],[612,170],[610,188],[606,202]];slots[0].sm=F;}else slots[0].sm=B;slots[0].fake=true;slots[0].pt=[528,88];}
 init();
