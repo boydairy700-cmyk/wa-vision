@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WA Vision | واقع ممتد بيدك</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;background:#05060d;color:#fff;font-family:system-ui,"Segoe UI",Tahoma,sans-serif;scroll-behavior:smooth}
+body:before{content:"";position:fixed;inset:0;background:radial-gradient(900px 500px at 70% -10%,rgba(53,224,255,.25),transparent),radial-gradient(800px 500px at 10% 110%,rgba(160,80,255,.28),transparent);z-index:-1}
+header{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:12px 22px;z-index:20;background:linear-gradient(#05060dcc,transparent)}
+.logo{font-weight:900;letter-spacing:1px;font-size:20px}
+.logo b{color:#35e0ff}
+/* legendary button, top right */
+.legend{position:fixed;top:12px;right:18px;z-index:30;direction:rtl;text-decoration:none;color:#2a1700;font-weight:900;font-size:17px;padding:13px 26px;border-radius:50px;background:linear-gradient(120deg,#ffe27a,#ffb700 35%,#fff3b0 50%,#ff9500 70%,#ffd84d);background-size:250% 100%;animation:shine 3s linear infinite,pulse 2s ease-in-out infinite;border:2px solid #fff6c9;box-shadow:0 0 18px #ffb700,0 0 40px rgba(255,170,0,.55),inset 0 0 12px rgba(255,255,255,.8);overflow:hidden}
+.legend:before{content:"";position:absolute;top:-60%;left:-40%;width:30%;height:220%;background:rgba(255,255,255,.75);transform:rotate(25deg);animation:sweep 2.6s ease-in-out infinite}
+.legend span{position:relative}
+@keyframes shine{to{background-position:-250% 0}}
+@keyframes pulse{50%{box-shadow:0 0 28px #ffcf33,0 0 70px rgba(255,170,0,.8),inset 0 0 14px #fff}}
+@keyframes sweep{0%{left:-40%}60%,100%{left:130%}}
+.hero{min-height:100vh;display:flex;align-items:center;justify-content:center;gap:40px;padding:90px 6vw 40px;flex-wrap:wrap}
+.hero .txt{max-width:560px}
+h1{font-size:clamp(34px,5vw,64px);margin:0 0 14px;line-height:1.15;background:linear-gradient(90deg,#fff,#35e0ff,#b57bff);-webkit-background-clip:text;background-clip:text;color:transparent}
+p.lead{font-size:clamp(16px,2vw,21px);color:#c9d2ea;line-height:1.8}
+.hero img{width:min(620px,90vw);border-radius:22px;box-shadow:0 30px 80px rgba(53,224,255,.25);border:1px solid rgba(255,255,255,.2)}
+.btns{display:flex;gap:14px;flex-wrap:wrap;margin-top:22px}
+.btns a{padding:13px 24px;border-radius:40px;text-decoration:none;color:#fff;border:1px solid rgba(255,255,255,.4);font-weight:700;background:rgba(255,255,255,.08)}
+section{padding:60px 6vw}
+h2{font-size:clamp(26px,3.4vw,40px);margin:0 0 26px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px}
+.card{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.15);border-radius:22px;padding:18px;backdrop-filter:blur(8px)}
+.card img{width:100%;border-radius:14px;margin-bottom:10px}
+.card h3{margin:6px 0}.card p{color:#b8c2de;margin:0;line-height:1.7}
+footer{padding:40px;text-align:center;color:#8a94b3}
+/* landscape only */
+#rot{display:none;position:fixed;inset:0;z-index:100;background:#05060d;flex-direction:column;align-items:center;justify-content:center;text-align:center;font-size:22px;gap:20px;padding:30px}
+#rot i{font-size:80px;display:inline-block;animation:rot 2s ease-in-out infinite;font-style:normal}
+@keyframes rot{0%,30%{transform:rotate(0)}70%,100%{transform:rotate(-90deg)}}
+@media (orientation:portrait) and (max-width:900px){#rot{display:flex}}
+</style></head><body>
+<div id="rot"><i>📱</i><div>دوّر جوالك بالعرض<br><small>WA Vision تعمل بالوضع الأفقي فقط</small></div></div>
+<header><div class="logo">WA <b>VISION</b></div></header>
+<a class="legend" id="dl" href="https://github.com/boydairy700-cmyk/app-releases-2026/releases/download/vision-v0.1/WAVision-v0.1.apk"><span>⬇ حمّل التطبيق الآن ✦</span></a>
+<div class="hero">
+  <div class="txt">
+    <h1>تطبيقاتك تطفو أمامك، وتحرّكها بيدك</h1>
+    <p class="lead">كاميرا جوالك تتحول إلى عالمك الخاص: نوافذ تطفو في الهواء، تمسكها بأصابعك، تحرّكها، تكبّرها، تقرّبها وتبعدها. وإذا مللت من غرفتك، بدّل المكان إلى غيوم أو غرفة جديدة أو الفضاء، والتفت حولك بتدوير الجوال.</p>
+    <div class="btns"><a href="app/">جرّب النسخة في المتصفح</a><a href="#feat">المميزات</a></div>
+  </div>
+  <img src="img/1_overview.jpg" alt="WA Vision">
+</div>
+<section id="feat"><h2>كيف تشتغل</h2>
+<div class="grid">
+ <div class="card"><img src="img/2_grab_move.jpg"><h3>قرصة = إمساك</h3><p>اقرص بالإبهام والسبابة على النافذة وحرّكها في أي مكان.</p></div>
+ <div class="card"><img src="img/3_resize.jpg"><h3>بيدين = تكبير وتصغير</h3><p>أمسك النافذة بيدين وبعّد أو قرّب يديك.</p></div>
+ <div class="card"><img src="img/4_depth.jpg"><h3>قريب وبعيد</h3><p>اسحب النافذة نحوك فتكبر، وأبعدها فتصغر.</p></div>
+</div></section>
+<section><h2>غيّر عالمك</h2>
+<div class="grid">
+ <div class="card"><img src="img/shot_clouds.png"><h3>غيوم</h3><p>بيئة 360 درجة فوق الغيوم.</p></div>
+ <div class="card"><img src="img/shot_room.png"><h3>غرفة جديدة</h3><p>غرفة جلوس عصرية، والتفت حولك.</p></div>
+ <div class="card"><img src="img/shot_space.png"><h3>فضاء</h3><p>كواكب ونجوم من حولك.</p></div>
+</div></section>
+<footer>© WA Studio</footer>
+<script>
+try{ if(screen.orientation&&screen.orientation.lock){document.addEventListener('click',()=>screen.orientation.lock('landscape').catch(()=>{}),{once:true});} }catch(e){}
+</script>
+</body></html>
